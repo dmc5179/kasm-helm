@@ -1,3 +1,5 @@
+isOpenshift: true
+
 networkPolicy:
   enabled: true
   extraEgress:

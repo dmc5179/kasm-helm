@@ -1,0 +1,48 @@
+deploymentSize: small
+
+publicAddr: kasm.apps.example.test
+
+isOpenshift: true
+
+proxyService:
+  type: ClusterIP
+
+ingress:
+  enabled: false
+
+route:
+  enabled: true
+  backendProtocol: https
+  timeout: 90m
+  wildcardPolicy: None
+  tls:
+    termination: reencrypt
+    insecureEdgeTerminationPolicy: Redirect
+    destinationCACertificate: |-
+      -----BEGIN CERTIFICATE-----
+      backend-ca
+      -----END CERTIFICATE-----
+
+networkPolicy:
+  enabled: true
+
+dbManagement:
+  initialize: true
+  backupCron:
+    enabled: true
+    schedule: "0 2 * * *"
+    concurrencyPolicy: Forbid
+    startingDeadlineSeconds: 300
+
+kasmConfig:
+  generatePreseed: true
+  defaultUsers: true
+  config:
+    groups:
+      - name: "OpenShift Full Test Group"
+        description: "Exercises integrated OpenShift features"
+        priority: 500
+
+trustedCaBundle:
+  enabled: true
+  configMapName: kasm-trusted-ca-test

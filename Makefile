@@ -358,7 +358,7 @@ kyverno-openshift-rendered: ## Apply OpenShift policy to already-rendered OpenSh
 	@set -euo pipefail; \
 	  manifest_list=$$(mktemp); \
 	  trap 'rm -f "$$manifest_list"' EXIT; \
-	  find .rendered -type f -name 'openshift-*.yaml' -print0 | sort -z > "$$manifest_list"; \
+	  find .rendered -type f \( -name 'openshift-*.yaml' -o -name '*-openshift.yaml' -o -name 'networkpolicy.yaml' \) -print0 | sort -z > "$$manifest_list"; \
 	  manifest_count=0; \
 	  while IFS= read -r -d '' rendered_manifest; do \
 	    echo "kyverno-openshift $$rendered_manifest"; \
@@ -366,7 +366,7 @@ kyverno-openshift-rendered: ## Apply OpenShift policy to already-rendered OpenSh
 	    manifest_count=$$((manifest_count + 1)); \
 	  done < "$$manifest_list"; \
 	  if [ "$$manifest_count" -eq 0 ]; then \
-	    echo "kyverno-openshift: no openshift-*.yaml manifests found under .rendered/" >&2; \
+	    echo "kyverno-openshift: no OpenShift integration manifests found under .rendered/" >&2; \
 	    exit 1; \
 	  fi
 

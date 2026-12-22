@@ -406,6 +406,11 @@ default
 {{- end -}}
 {{- end -}}
 
+{{/* OpenShift service-ca serving certificate Secret for a zone's proxy Service. */}}
+{{- define "kasm.proxyServiceCaSecretName" -}}
+{{- include "kasm.name" (list .context "proxy-service-ca" "secret" .zone) -}}
+{{- end -}}
+
 {{/*
   Metadata block for resources
   Usage:
@@ -1259,6 +1264,12 @@ Dedup rules:
 - name: usr-local-share
   configMap:
     name: {{ .Values.trustedCaBundle.configMapName | default (include "kasm.name" (list . "caBundleCert" "configmap")) }}
+    {{- if .Values.trustedCaBundle.openshiftInject }}
+    optional: true
+    items:
+      - key: ca-bundle.crt
+        path: ca-bundle.crt
+    {{- end }}
 - name: etc-ssl-certs
   emptyDir:
     sizeLimit: 64Mi

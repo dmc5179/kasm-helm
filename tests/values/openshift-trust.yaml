@@ -1,0 +1,26 @@
+---
+deploymentSize: small
+
+publicAddr: kasm.apps.example.test
+
+isOpenshift: true
+
+proxyService:
+  type: ClusterIP
+
+ingress:
+  enabled: false
+
+route:
+  enabled: true
+  backendProtocol: https
+  tls:
+    termination: reencrypt
+    insecureEdgeTerminationPolicy: Redirect
+
+trustedCaBundle:
+  enabled: true
+  openshiftInject: true
+
+serviceCa:
+  enabled: true

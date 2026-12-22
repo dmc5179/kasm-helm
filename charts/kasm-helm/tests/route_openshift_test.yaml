@@ -6,6 +6,21 @@ templates:
   - templates/db-statefulset.yaml
   - templates/connection-proxy-statefulset.yaml
 tests:
+  - it: schema rejects an invalid wildcard policy
+    set: {route.wildcardPolicy: bogus}
+    asserts:
+      - failedTemplate: {errorPattern: "wildcardPolicy.*None.*Subdomain|must be one of"}
+
+  - it: schema rejects an invalid insecure edge policy
+    set: {route.tls.insecureEdgeTerminationPolicy: bogus}
+    asserts:
+      - failedTemplate: {errorPattern: "insecureEdgeTerminationPolicy.*None.*Allow.*Redirect|must be one of"}
+
+  - it: schema rejects an invalid external certificate name
+    set: {route.tls.externalCertificate.name: "../../etc"}
+    asserts:
+      - failedTemplate: {errorPattern: "externalCertificate.name.*pattern|Does not match pattern"}
+
   - it: renders an OpenShift Route when enabled
     template: templates/route.yaml
     values:

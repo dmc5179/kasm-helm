@@ -11,7 +11,15 @@
 {{- end -}}
 {{- $externalSources := .Values.networkPolicy.externalSources -}}
 {{- if empty $externalSources -}}
-  {{- $externalSources = list (dict) -}}
+  {{- $externalSources = list (dict "ipBlock" (dict "cidr" "0.0.0.0/0")) (dict "ipBlock" (dict "cidr" "::/0")) -}}
+{{- end -}}
+{{- if and .Values.database.standalone (empty .Values.networkPolicy.dbEgress) -}}
+  {{- fail "networkPolicy.dbEgress must contain at least one NetworkPolicyPeer when database.standalone=true and networkPolicy.enabled=true." -}}
+{{- end -}}
+{{- $dnsNs := .Values.networkPolicy.dnsNamespaceSelector -}}
+{{- if empty $dnsNs -}}
+  {{- $dnsNamespace := ternary "openshift-dns" "kube-system" .Values.isOpenshift -}}
+  {{- $dnsNs = dict "matchLabels" (dict "kubernetes.io/metadata.name" $dnsNamespace) -}}
 {{- end -}}
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -39,16 +47,23 @@ spec:
     - Egress
   egress:
     - to:
-        - namespaceSelector: {}
+        - namespaceSelector:
+            {{- toYaml $dnsNs | nindent 12 }}
+          {{ with .Values.networkPolicy.dnsPodSelector }}
+          podSelector:
+            {{- toYaml . | nindent 12 }}
+          {{ end }}
       ports:
         - protocol: UDP
           port: 53
         - protocol: TCP
           port: 53
+        {{ if .Values.isOpenshift }}
         - protocol: UDP
           port: 5353
         - protocol: TCP
           port: 5353
+        {{ end }}
 ---
 # Source-side half of the chart's internal flows. Destination policies below provide the
 # corresponding ingress half and constrain source components where that distinction matters.
@@ -90,16 +105,6 @@ spec:
       ports:
         - protocol: TCP
           port: {{ $constants.connectionProxy.nginxPort }}
-    {{- if not .Values.database.standalone }}
-    - to:
-        - podSelector:
-            matchLabels:
-              app.kubernetes.io/instance: {{ .Release.Name }}
-              app.kubernetes.io/component: db
-      ports:
-        - protocol: TCP
-          port: {{ $constants.db.port }}
-    {{- end }}
     {{- if .Values.observability.enabled }}
     - to:
         - podSelector:
@@ -235,10 +240,38 @@ spec:
         - podSelector:
             matchLabels:
               app.kubernetes.io/instance: {{ .Release.Name }}
+            matchExpressions:
+              - key: app.kubernetes.io/component
+                operator: In
+                values: [api, apiWorker, db-init, dbBackup, db-upgrade, pre-upgrade-backup]
       ports:
         - protocol: TCP
           port: {{ $constants.db.port }}
-{{- else if .Values.networkPolicy.dbEgress }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "kasm.name" (list . "db-egress") }}
+  namespace: {{ .Release.Namespace }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/instance: {{ .Release.Name }}
+    matchExpressions:
+      - key: app.kubernetes.io/component
+        operator: In
+        values: [api, apiWorker, db-init, dbBackup, db-upgrade, pre-upgrade-backup]
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/instance: {{ .Release.Name }}
+              app.kubernetes.io/component: db
+      ports:
+        - protocol: TCP
+          port: {{ $constants.db.port }}
+{{- else }}
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -251,6 +284,10 @@ spec:
   podSelector:
     matchLabels:
       app.kubernetes.io/instance: {{ .Release.Name }}
+    matchExpressions:
+      - key: app.kubernetes.io/component
+        operator: In
+        values: [api, apiWorker, db-init, dbBackup, db-upgrade, pre-upgrade-backup]
   policyTypes:
     - Egress
   egress:

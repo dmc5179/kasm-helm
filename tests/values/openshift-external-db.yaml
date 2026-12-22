@@ -3,6 +3,11 @@ deploymentSize: small
 publicAddr: kasm.apps.example.test
 
 isOpenshift: true
+networkPolicy:
+  enabled: true
+  dbEgress:
+    - ipBlock:
+        cidr: 192.0.2.10/32
 
 proxyService:
   type: ClusterIP

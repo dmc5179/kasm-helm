@@ -23,7 +23,7 @@ tests:
           of: NetworkPolicy
       - documentSelector:
           path: metadata.name
-          value: RELEASE-NAME-internal-egress
+          value: RELEASE-NAME-db-egress
         contains:
           path: spec.egress
           content:
@@ -59,6 +59,101 @@ tests:
         equal:
           path: spec.egress[0].to[0].ipBlock.cidr
           value: 198.51.100.10/32
+      - documentSelector:
+          path: metadata.name
+          value: RELEASE-NAME-external-db-egress
+        equal:
+          path: spec.podSelector.matchExpressions[0].values
+          value: [api, apiWorker, db-init, dbBackup, db-upgrade, pre-upgrade-backup]
+
+  - it: rejects standalone database mode without db egress peers
+    set:
+      networkPolicy.enabled: true
+      database.standalone: true
+      dbManagement.initialize: false
+    asserts:
+      - failedTemplate:
+          errorMessage: "networkPolicy.dbEgress must contain at least one NetworkPolicyPeer when database.standalone=true and networkPolicy.enabled=true."
+
+  - it: scopes bundled database ingress and egress to database clients
+    values:
+      - ../../../tests/values/networkpolicy.yaml
+    asserts:
+      - documentSelector:
+          path: metadata.name
+          value: RELEASE-NAME-db-ingress
+        equal:
+          path: spec.ingress[0].from[0].podSelector.matchExpressions[0].values
+          value: [api, apiWorker, db-init, dbBackup, db-upgrade, pre-upgrade-backup]
+      - documentSelector:
+          path: metadata.name
+          value: RELEASE-NAME-db-egress
+        equal:
+          path: spec.podSelector.matchExpressions[0].values
+          value: [api, apiWorker, db-init, dbBackup, db-upgrade, pre-upgrade-backup]
+
+  - it: renders explicit public peers for externally exposed services
+    set:
+      networkPolicy.enabled: true
+      proxyService.type: LoadBalancer
+    asserts:
+      - documentSelector:
+          path: metadata.name
+          value: RELEASE-NAME-proxy-ingress
+        equal:
+          path: spec.ingress[2].from[0].ipBlock.cidr
+          value: "0.0.0.0/0"
+      - documentSelector:
+          path: metadata.name
+          value: RELEASE-NAME-proxy-ingress
+        equal:
+          path: spec.ingress[2].from[1].ipBlock.cidr
+          value: "::/0"
+
+  - it: pins standard DNS to kube-system on port 53
+    set: {networkPolicy.enabled: true}
+    asserts:
+      - documentSelector:
+          path: metadata.name
+          value: RELEASE-NAME-dns-egress
+        equal:
+          path: spec.egress[0].to[0].namespaceSelector.matchLabels["kubernetes.io/metadata.name"]
+          value: kube-system
+      - documentSelector:
+          path: metadata.name
+          value: RELEASE-NAME-dns-egress
+        lengthEqual:
+          path: spec.egress[0].ports
+          count: 2
+
+  - it: pins OpenShift DNS and preserves ports 53 and 5353
+    set: {networkPolicy.enabled: true, isOpenshift: true}
+    asserts:
+      - documentSelector:
+          path: metadata.name
+          value: RELEASE-NAME-dns-egress
+        equal:
+          path: spec.egress[0].to[0].namespaceSelector.matchLabels["kubernetes.io/metadata.name"]
+          value: openshift-dns
+      - documentSelector:
+          path: metadata.name
+          value: RELEASE-NAME-dns-egress
+        lengthEqual:
+          path: spec.egress[0].ports
+          count: 4
+
+  - it: supports DNS namespace and pod selector overrides
+    set:
+      networkPolicy.enabled: true
+      networkPolicy.dnsNamespaceSelector.matchLabels.example.com/dns: "true"
+      networkPolicy.dnsPodSelector.matchLabels.k8s-app: custom-dns
+    asserts:
+      - documentSelector:
+          path: metadata.name
+          value: RELEASE-NAME-dns-egress
+        equal:
+          path: spec.egress[0].to[0].podSelector.matchLabels.k8s-app
+          value: custom-dns
 
   - it: uses ingress-nginx as the non-OpenShift ingress namespace default
     set:

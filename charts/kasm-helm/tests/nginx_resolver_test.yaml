@@ -145,6 +145,15 @@ tests:
       - matchRegexRaw:
           pattern: "WARNING: OpenShift cluster DNS could not be auto-detected.*Set nginxResolver"
 
+  - it: warns when an OpenShift Route uses the router default certificate
+    template: templates/NOTES.txt
+    set:
+      route.enabled: true
+      publicAddr: kasm.apps.example.test
+    asserts:
+      - matchRegexRaw:
+          pattern: "(?s)default certificate will be served.*publicAddr must match.*apps wildcard domain"
+
   - it: proxy resolver.conf renders per-zone with the explicit override
     template: templates/proxy-configmaps.yaml
     set:

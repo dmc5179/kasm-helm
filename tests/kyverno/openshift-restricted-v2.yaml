@@ -1,0 +1,174 @@
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: kasm-openshift-restricted-v2
+  annotations:
+    policies.kyverno.io/title: Enforce OpenShift restricted-v2 portability
+    policies.kyverno.io/category: Pod Security
+    policies.kyverno.io/severity: high
+    pod-policies.kyverno.io/autogen-controllers: >-
+      DaemonSet,Deployment,StatefulSet,Job,CronJob
+spec:
+  validationFailureAction: Enforce
+  background: false
+  rules:
+    - name: forbid-pod-fixed-ids
+      match:
+        any:
+          - resources:
+              kinds:
+                - Pod
+      validate:
+        message: >-
+          OpenShift must assign pod runAsUser, runAsGroup, fsGroup, and
+          supplementalGroups from the namespace SCC range.
+        deny:
+          conditions:
+            any:
+              - key: >-
+                  {{ contains(keys(request.object.spec.securityContext ||
+                  `{}`), 'runAsUser') }}
+                operator: Equals
+                value: true
+              - key: >-
+                  {{ contains(keys(request.object.spec.securityContext ||
+                  `{}`), 'runAsGroup') }}
+                operator: Equals
+                value: true
+              - key: >-
+                  {{ contains(keys(request.object.spec.securityContext ||
+                  `{}`), 'fsGroup') }}
+                operator: Equals
+                value: true
+              - key: >-
+                  {{ contains(keys(request.object.spec.securityContext ||
+                  `{}`), 'supplementalGroups') }}
+                operator: Equals
+                value: true
+
+    - name: forbid-container-fixed-ids
+      match:
+        any:
+          - resources:
+              kinds:
+                - Pod
+      validate:
+        message: >-
+          OpenShift must assign container runAsUser and runAsGroup from the
+          namespace SCC range; fsGroup and supplementalGroups are also
+          forbidden in container security contexts.
+        foreach:
+          - list: >-
+              request.object.spec.containers[]
+            deny:
+              conditions:
+                any:
+                  - key: >-
+                      {{ contains(keys(element.securityContext || `{}`),
+                      'runAsUser') }}
+                    operator: Equals
+                    value: true
+                  - key: >-
+                      {{ contains(keys(element.securityContext || `{}`),
+                      'runAsGroup') }}
+                    operator: Equals
+                    value: true
+                  - key: >-
+                      {{ contains(keys(element.securityContext || `{}`),
+                      'fsGroup') }}
+                    operator: Equals
+                    value: true
+                  - key: >-
+                      {{ contains(keys(element.securityContext || `{}`),
+                      'supplementalGroups') }}
+                    operator: Equals
+                    value: true
+          - list: >-
+              request.object.spec.initContainers[]
+            deny:
+              conditions:
+                any:
+                  - key: >-
+                      {{ contains(keys(element.securityContext || `{}`),
+                      'runAsUser') }}
+                    operator: Equals
+                    value: true
+                  - key: >-
+                      {{ contains(keys(element.securityContext || `{}`),
+                      'runAsGroup') }}
+                    operator: Equals
+                    value: true
+                  - key: >-
+                      {{ contains(keys(element.securityContext || `{}`),
+                      'fsGroup') }}
+                    operator: Equals
+                    value: true
+                  - key: >-
+                      {{ contains(keys(element.securityContext || `{}`),
+                      'supplementalGroups') }}
+                    operator: Equals
+                    value: true
+
+    - name: require-container-restricted-fields
+      match:
+        any:
+          - resources:
+              kinds:
+                - Pod
+      validate:
+        message: >-
+          Containers and init containers must disable privilege escalation,
+          run as non-root, and drop ALL capabilities.
+        foreach:
+          - list: >-
+              request.object.spec.containers[]
+            pattern:
+              securityContext:
+                allowPrivilegeEscalation: false
+                runAsNonRoot: true
+                capabilities:
+                  drop:
+                    - ALL
+          - list: >-
+              request.object.spec.initContainers[]
+            pattern:
+              securityContext:
+                allowPrivilegeEscalation: false
+                runAsNonRoot: true
+                capabilities:
+                  drop:
+                    - ALL
+
+    - name: require-runtime-default-seccomp
+      match:
+        any:
+          - resources:
+              kinds:
+                - Pod
+      validate:
+        message: >-
+          seccompProfile.type must be RuntimeDefault at the pod or container
+          level for every container and init container.
+        foreach:
+          - list: >-
+              request.object.spec.containers[]
+            deny:
+              conditions:
+                all:
+                  - key: >-
+                      {{ element.securityContext.seccompProfile.type ||
+                      request.object.spec.securityContext.seccompProfile.type
+                      || '' }}
+                    operator: NotEquals
+                    value: RuntimeDefault
+          - list: >-
+              request.object.spec.initContainers[]
+            deny:
+              conditions:
+                all:
+                  - key: >-
+                      {{ element.securityContext.seccompProfile.type ||
+                      request.object.spec.securityContext.seccompProfile.type
+                      || '' }}
+                    operator: NotEquals
+                    value: RuntimeDefault

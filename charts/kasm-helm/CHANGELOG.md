@@ -25,6 +25,8 @@ See [Migrating to connection-proxy](./README.md#migrating-to-connection-proxy) f
 
 ### Added
 
+- Add an OpenShift static test gate covering restricted-v2 security contexts and OpenShift Route schema validation.
+- Let OpenShift assign the database preseed init container's UID and GID while retaining its restricted container security settings.
 - The Kasm Proxy sidecar tags the access-log row written when a session websocket closes (`GET /desktop/<id>/vnc/websockify`, status 101) as the `kasm.session.client_detached` lifecycle record, carrying `kasm.kasm.id` and the attached duration in `kasm.kasm.transition_ms`.
 - Built-in OpenTelemetry observability stack, enabled by default: a single cluster-wide gateway Collector and a bundled ClickHouse StatefulSet that back logs, traces, metrics, and the Kasm Admin UI's reporting views. See the new `charts/kasm-helm/docs/observability.md`.
 - nginx distributed tracing (nginx is the trace root for every request) and nginx connection metrics, both collected by an always-on Collector sidecar in the Proxy/Connection Proxy pods — no separate opt-in.

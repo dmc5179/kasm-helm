@@ -70,9 +70,14 @@ networkPolicy:
   # Empty selects the OpenShift ingress namespace label when `isOpenshift=true`; otherwise it selects
   # the `ingress-nginx` namespace. Set a selector here to override that platform-aware default.
   ingressNamespaceSelector: {}
+  # -- Namespace selector for cluster DNS pods. Empty selects `openshift-dns` on OpenShift and
+  # `kube-system` otherwise.
+  dnsNamespaceSelector: {}
+  # -- Optional pod selector to further restrict cluster DNS egress within the selected namespace.
+  dnsPodSelector: {}
   # networkPolicy.externalSources -- NetworkPolicyPeer entries allowed to reach externally exposed
-  # proxy and direct-RDP ports. Empty allows any source only when the corresponding Service is a
-  # LoadBalancer or NodePort; set peers explicitly to restrict those externally exposed ports.
+  # proxy and direct-RDP ports. Empty explicitly allows IPv4 and IPv6 from anywhere when the
+  # corresponding Service is a LoadBalancer or NodePort; narrow these peers for production.
   externalSources: []
   # networkPolicy.dbEgress -- NetworkPolicyPeer entries (normally `ipBlock` CIDRs) for an external
   # PostgreSQL server. Required with `database.standalone=true`; Kubernetes policies cannot match DNS names.

@@ -1,0 +1,13 @@
+apiVersion: v1
+kind: Pod
+metadata: {name: kyv-4}
+spec:
+  securityContext: {seccompProfile: {type: RuntimeDefault}}
+  containers:
+    - name: c
+      image: busybox
+      securityContext:
+        allowPrivilegeEscalation: false
+        runAsNonRoot: true
+        capabilities: {drop: [ALL]}
+        windowsOptions: {runAsUserName: Administrator}

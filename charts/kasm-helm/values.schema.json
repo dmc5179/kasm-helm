@@ -87,6 +87,20 @@
           "additionalProperties": true,
           "default": {}
         },
+        "dnsNamespaceSelector": {
+          "title": "dnsNamespaceSelector",
+          "description": "Namespace selector for cluster DNS pods. Empty uses the platform-aware default.",
+          "type": "object",
+          "additionalProperties": true,
+          "default": {}
+        },
+        "dnsPodSelector": {
+          "title": "dnsPodSelector",
+          "description": "Optional pod selector for cluster DNS pods.",
+          "type": "object",
+          "additionalProperties": true,
+          "default": {}
+        },
         "externalSources": {
           "title": "externalSources",
           "description": "NetworkPolicyPeer entries allowed to reach externally exposed proxy and direct-RDP ports.",
@@ -131,6 +145,8 @@
       "required": [
         "enabled",
         "ingressNamespaceSelector",
+        "dnsNamespaceSelector",
+        "dnsPodSelector",
         "externalSources",
         "dbEgress",
         "extraEgress",
@@ -3098,7 +3114,8 @@
           "default": "None",
           "description": "Set the wildcard policy for the OpenShift Route. Valid values: None, Subdomain",
           "title": "wildcardPolicy",
-          "type": "string"
+          "type": "string",
+          "enum": ["None", "Subdomain"]
         },
         "labels": {
           "additionalProperties": true,
@@ -3124,7 +3141,8 @@
             },
             "insecureEdgeTerminationPolicy": {
               "title": "insecureEdgeTerminationPolicy",
-              "type": "string"
+              "type": "string",
+              "enum": ["None", "Allow", "Redirect"]
             },
             "key": {
               "title": "key",
@@ -3154,7 +3172,9 @@
                   "default": "",
                   "description": "Name of the kubernetes.io/tls Secret used by an edge or reencrypt Route. Cannot be combined with inline certificate/key.",
                   "title": "name",
-                  "type": "string"
+                  "type": "string",
+                  "maxLength": 253,
+                  "pattern": "^$|^[a-z0-9]([-a-z0-9]*[a-z0-9])?$"
                 },
                 "createRbac": {
                   "default": true,

@@ -54,6 +54,8 @@ See [Migrating to connection-proxy](./README.md#migrating-to-connection-proxy) f
 
 ### Changed
 
+- Harden OpenShift restricted-v2 checks and NetworkPolicies: validate privileged/container host access, scope PostgreSQL and DNS traffic, make external exposure explicit, and tighten Route values validation and certificate guidance.
+
 - nginx access records (Kasm Proxy and Connection Proxy) are timestamped from `$msec` to the millisecond instead of the whole second, so they sort after the request's own span.
 - nginx access logs (Kasm Proxy and Connection Proxy) record the requested path without its query string, log a non-empty query as `[redacted]`, and redact the referer's query, because component and session tokens travel in query strings.
 - The nginx sidecar collector redacts the query of the `request`, `upstream` and `referrer` fields in nginx error-log lines before forwarding them. nginx's own stderr copy of the error log is unchanged.

@@ -391,6 +391,19 @@ kyverno: tools render ## Apply Kyverno policies against rendered manifests
 	    exit 1; \
 	  fi
 	@$(MAKE) kyverno-openshift-rendered
+	@$(MAKE) kyverno-openshift-cases
+
+kyverno-openshift-cases: tools ## Verify restricted-v2 positive and negative regression cases
+	@set -euo pipefail; \
+	  for manifest in tests/kyverno/openshift-restricted-v2-cases/*-should-fail.yaml; do \
+	    if $(KYVERNO) apply $(KYN_OPENSHIFT_POLICY) -r "$$manifest" --remove-color >/dev/null 2>&1; then \
+	      echo "ERROR: expected $$manifest to fail" >&2; exit 1; \
+	    fi; \
+	    echo "PASS (rejected): $$manifest"; \
+	  done; \
+	  $(KYVERNO) apply $(KYN_OPENSHIFT_POLICY) \
+	    -r tests/kyverno/openshift-restricted-v2-cases/restricted-should-pass.yaml --remove-color; \
+	  echo "PASS (accepted): restricted-should-pass.yaml"
 
 unittest: tools chart-deps ## Run helm-unittest test suites for each chart in CHARTS
 	@set -euo pipefail; \

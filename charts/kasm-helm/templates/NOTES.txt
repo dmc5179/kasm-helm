@@ -13,6 +13,11 @@ WARNING: OpenShift cluster DNS could not be auto-detected. Set nginxResolver to 
 ClusterIP returned by:
   oc get svc dns-default -n openshift-dns -o jsonpath='{.spec.clusterIP}'
 {{- end }}
+{{- if and .Values.route.enabled (empty .Values.route.tls.certificate) (empty .Values.route.tls.key) (empty .Values.route.tls.externalCertificate.name) }}
+
+WARNING: The OpenShift router's default certificate will be served. publicAddr must match the
+cluster's apps wildcard domain, or route.tls.certificate/key or route.tls.externalCertificate.name must be set.
+{{- end }}
 
 To log into your Kasm deployment use the information below:
 

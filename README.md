@@ -94,6 +94,41 @@ Chart versions track Kasm Workspaces versions. The middle component of the chart
 
 Always use the chart version that matches the Kasm Workspaces version you are deploying.
 
+## Runtime testing
+
+The runtime harness has separate paths for local UID simulation and a real OpenShift cluster:
+
+```bash
+# Requires Docker and creates/uses the repository's kind cluster.
+make e2e-arbitrary-uid
+
+# Requires oc, helm, curl, jq, openssl, and a current KUBECONFIG for OpenShift.
+make e2e-openshift E2E_NAMESPACE=kasm-e2e
+```
+
+`e2e-arbitrary-uid` installs `tests/values/e2e-openshift-uid.yaml` on kind. The chart keeps its
+OpenShift rendering path while a testing-only value adds the high UID, GID 0, and namespace-range
+fsGroup that restricted-v2 would inject. The test checks every release pod and container, pod
+readiness, and the HTTPS login page. Failure diagnostics, including current and previous container
+logs, are written beneath `tests/e2e/artifacts` by default.
+
+`e2e-openshift` uses the cluster selected by `KUBECONFIG`. It creates a fresh project, runs the full,
+trusted-CA, and NetworkPolicy scenarios in turn, and writes a summary plus per-check artifacts under
+`artifacts/e2e-openshift`. Existing projects are never reused. The project is removed on exit; set
+`KEEP_NAMESPACE=1` to retain it. Set `OCP_APPS_DOMAIN` to override the domain discovered from
+`ingresses.config/cluster`. The optional `E2E_WS_HOLD_SECONDS` probe is disabled by default. It sends
+a generic unauthenticated WebSocket upgrade to the proxy's static websockify path; because a real
+Kasm session ID and authentication are not available to this harness, a non-101 response is reported
+as a limitation/failure rather than proving long-session behavior.
+
+On remote hosts, run either long test in a named detached tmux session so an SSH disconnect does not
+terminate it. For example:
+
+```bash
+tmux new-session -d -s kasm-e2e-openshift \
+  "cd /path/to/kasm-helm && make e2e-openshift 2>&1 | tee /tmp/kasm-e2e-openshift.log"
+```
+
 ## Resources
 
 - [Kasm Workspaces website](https://kasm.com/)

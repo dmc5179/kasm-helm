@@ -2852,6 +2852,45 @@
       "title": "isOpenshift",
       "type": "boolean"
     },
+    "testing": {
+      "description": "Test harness controls. Do not enable these settings in production.",
+      "title": "testing",
+      "type": "object",
+      "properties": {
+        "simulateOpenshiftUid": {
+          "description": "TESTING ONLY: simulate the UID/GID fields injected by OpenShift restricted-v2. Effective only when isOpenshift is true.",
+          "title": "simulateOpenshiftUid",
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "default": false,
+              "description": "Enable arbitrary-UID simulation.",
+              "type": "boolean"
+            },
+            "uid": {
+              "default": 1000870000,
+              "description": "Arbitrary UID assigned to pods and containers.",
+              "minimum": 1,
+              "type": "integer"
+            },
+            "fsGroup": {
+              "default": 1000870000,
+              "description": "Namespace-range fsGroup assigned to pods.",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "enabled",
+            "uid",
+            "fsGroup"
+          ]
+        }
+      },
+      "required": [
+        "simulateOpenshiftUid"
+      ]
+    },
     "kasmConfig": {
       "description": "An object of arrays of Kasm settings used to generate a preseed initialization file",
       "type": "object",

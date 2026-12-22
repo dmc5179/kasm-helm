@@ -10,6 +10,59 @@ templates:
   - templates/proxy-deployment.yaml
 
 tests:
+  - it: >-
+      simulates restricted-v2 arbitrary IDs only when both OpenShift flags are enabled
+    template: templates/proxy-deployment.yaml
+    set:
+      isOpenshift: true
+      testing.simulateOpenshiftUid.enabled: true
+    asserts:
+      - equal:
+          path: spec.template.spec.securityContext.runAsUser
+          value: 1000870000
+      - equal:
+          path: spec.template.spec.securityContext.runAsGroup
+          value: 0
+      - equal:
+          path: spec.template.spec.securityContext.fsGroup
+          value: 1000870000
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.runAsUser
+          value: 1000870000
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.runAsGroup
+          value: 0
+
+  - it: leaves OpenShift IDs omitted when arbitrary UID simulation is off
+    template: templates/proxy-deployment.yaml
+    set:
+      isOpenshift: true
+      testing.simulateOpenshiftUid.enabled: false
+    asserts:
+      - notExists:
+          path: spec.template.spec.securityContext.runAsUser
+      - notExists:
+          path: spec.template.spec.securityContext.runAsGroup
+      - notExists:
+          path: spec.template.spec.securityContext.fsGroup
+      - notExists:
+          path: spec.template.spec.containers[0].securityContext.runAsUser
+      - notExists:
+          path: spec.template.spec.containers[0].securityContext.runAsGroup
+
+  - it: ignores arbitrary UID simulation unless isOpenshift is true
+    template: templates/proxy-deployment.yaml
+    set:
+      isOpenshift: false
+      testing.simulateOpenshiftUid.enabled: true
+    asserts:
+      - equal:
+          path: spec.template.spec.securityContext.runAsUser
+          value: 1000
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.runAsGroup
+          value: 1000
+
   - it: hardens core workload pod templates and main containers when security is enabled
     templates:
       - templates/api-deployment.yaml

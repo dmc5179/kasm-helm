@@ -33,6 +33,91 @@ Please see our [official documentation site](https://docs.kasm.com) for more inf
 * Kubernetes 1.24 or newer (older versions of Kubernetes may work, however, we try to keep this chart updated to [supported versions of Kubernetes](https://kubernetes.io/releases/))
 * Helm 3.18.x or newer ([installation](https://helm.sh/docs/helm/helm_install/))
 
+## OpenShift
+
+The OpenShift target is OpenShift Container Platform 4.22 (Kubernetes 1.35). Runtime validation on a live OpenShift cluster is pending.
+
+### Install
+
+Find the cluster apps domain:
+
+```bash
+oc get ingresses.config/cluster -o jsonpath='{.spec.domain}'
+```
+
+Create `openshift-values.yaml`, replacing the example domain with that result:
+
+```yaml
+isOpenshift: true
+publicAddr: kasm.apps.example.com
+
+proxyService:
+  type: ClusterIP
+ingress:
+  enabled: false
+route:
+  enabled: true
+```
+
+Create the project and install the chart from its OCI registry:
+
+```bash
+oc new-project kasm
+helm install kasm oci://registry-1.docker.io/kasmweb/kasm-helm \
+  --version 1.1200.0-develop \
+  --namespace kasm \
+  -f openshift-values.yaml
+```
+
+The OpenShift 4.22 web console can also install OCI-based Helm charts. No SCC grants are needed. With `isOpenshift: true`, the chart omits fixed UIDs, GIDs, and fsGroup values so OpenShift can assign values allowed by `restricted-v2`.
+
+### Routes and TLS
+
+`route.tls.termination` supports these modes:
+
+- `edge` is the default. TLS terminates at the router and `route.backendProtocol` remains `http`.
+- `reencrypt` sends HTTPS to the proxy. Set `route.backendProtocol: https` and either provide `route.tls.destinationCACertificate` or enable `serviceCa.enabled`. With service-ca, omit the destination CA because the router trusts that infrastructure-generated CA.
+- `passthrough` sends TLS through to the proxy and requires `route.backendProtocol: https`.
+
+`route.timeout` defaults to `1h` for long-lived Kasm sessions. Any external load balancer in front of the OpenShift router must have a higher timeout. Set `route.hsts` to the required HSTS header value for edge or reencrypt Routes; HSTS is not valid with passthrough.
+
+When `publicAddr` is under the cluster apps domain, serving the router's default wildcard certificate is sufficient. For a separate certificate, set `route.tls.externalCertificate.name` to a `kubernetes.io/tls` Secret, including one maintained by the cert-manager Operator for Red Hat OpenShift. The chart creates a Role and RoleBinding that allow the router to read only that Secret. Set `route.tls.externalCertificate.createRbac: false` if you manage that access yourself.
+
+### DNS and trust
+
+At install or upgrade time, an empty `nginxResolver` is auto-detected from the `openshift-dns/dns-default` Service. `helm template` and GitOps rendering cannot perform that cluster lookup, so set it explicitly:
+
+```bash
+oc get svc dns-default -n openshift-dns -o jsonpath='{.spec.clusterIP}'
+```
+
+```yaml
+nginxResolver: <dns-default-cluster-ip>
+```
+
+Set both `trustedCaBundle.enabled: true` and `trustedCaBundle.openshiftInject: true` to have the Cluster Network Operator inject the cluster trust bundle. Set `serviceCa.enabled: true` to issue a service-ca certificate for each proxy Service; pair it with a reencrypt Route and an HTTPS backend.
+
+### Network and service account
+
+`networkPolicy.enabled: true` enables release-scoped NetworkPolicies. On OpenShift, the default router namespace selector allows ingress from the router, and DNS egress to `openshift-dns` is allowed on ports 53 and 5353. Add `networkPolicy.dbEgress` peers when using an external database. Add `networkPolicy.extraEgress` rules for required external Docker agents, RDP hosts, SSO providers, licensing endpoints, and other integrations.
+
+By default, `serviceAccount.create` is `true` and `serviceAccount.automountServiceAccountToken` is `false`, so the chart creates a release ServiceAccount without mounting Kubernetes API credentials into workloads.
+
+### Troubleshooting
+
+- Confirm the SCC assigned to a pod: `oc get pod <pod> -o jsonpath='{.metadata.annotations.openshift\.io/scc}'`. It should report `restricted-v2`.
+- `unable to validate against any security context constraint` usually means a fixed UID or `fsGroup` slipped into a workload. Report it with the rendered workload and event output.
+- An nginx `could not be resolved` error means cluster DNS was not discovered; set `nginxResolver` to the `dns-default` ClusterIP shown above.
+- If a Route is not admitted, inspect its status with `oc get route -o yaml`.
+
+### Contributor tests
+
+- `make kyverno-openshift` checks rendered OpenShift scenarios against the restricted-v2 policy.
+- `make kyverno-openshift-cases` checks the restricted-v2 positive and negative fixtures.
+- `make e2e-openshift-selftest` renders every OpenShift scenario through the real-cluster harness arguments.
+- `make e2e-arbitrary-uid` runs the arbitrary-UID simulation on kind.
+- `make e2e-openshift E2E_NAMESPACE=kasm-e2e` runs against the real cluster selected by `KUBECONFIG`; optional variables include `E2E_RELEASE`, `OCP_APPS_DOMAIN`, `OCP_ARTIFACT_DIR`, `E2E_WS_HOLD_SECONDS`, and `KEEP_NAMESPACE`.
+
 ## Migrating to connection-proxy
 
 Guac, RDP Gateway, and RDP HTTPS Gateway are consolidated into a single `connection-proxy` StatefulSet. `components.guac`, `components.rdpGateway`, and `components.rdpHttpsGateway` are removed from `values.yaml`; use `components.connectionProxy` instead. See [CHANGELOG.md](./CHANGELOG.md) for the breaking-change summary.

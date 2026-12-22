@@ -70,6 +70,8 @@ helm get notes kasm -n kasm
 
 For step-by-step instructions — including TLS, DNS, secret pre-seeding, and verification — see the Documentation section below.
 
+For OpenShift Container Platform installation, Route, trust, NetworkPolicy, and troubleshooting guidance, see the [OpenShift section in the chart README](charts/kasm-helm/README.md#openshift).
+
 ## Configuration
 
 The chart is configured through `values.yaml`. Two values are required to install — `publicAddr` (the public DNS name for the deployment) and `certificate.secretName` (the TLS secret to terminate ingress with) — both shown in the Quick Start above.

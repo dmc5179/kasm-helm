@@ -1,0 +1,29 @@
+deploymentSize: small
+
+publicAddr: kasm.apps.example.test
+
+isOpenshift: true
+
+proxyService:
+  type: ClusterIP
+
+ingress:
+  enabled: false
+
+route:
+  enabled: true
+  backendProtocol: http
+  wildcardPolicy: None
+  tls:
+    termination: edge
+    insecureEdgeTerminationPolicy: Redirect
+
+database:
+  standalone: true
+  hostname: postgresql.example.test
+  port: 5432
+
+dbManagement:
+  initialize: false
+  backupCron:
+    enabled: false

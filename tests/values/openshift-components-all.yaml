@@ -1,0 +1,80 @@
+deploymentSize: small
+
+publicAddr: kasm.apps.example.test
+
+isOpenshift: true
+
+proxyService:
+  type: ClusterIP
+
+ingress:
+  enabled: false
+
+route:
+  enabled: true
+  backendProtocol: http
+  wildcardPolicy: None
+  tls:
+    termination: edge
+    insecureEdgeTerminationPolicy: Redirect
+
+dbManagement:
+  backupCron:
+    enabled: false
+
+kasmZones:
+  - name: zonea
+    proxyAddress: zonea.apps.example.test
+    primary: true
+  - name: zoneb
+    proxyAddress: zoneb.apps.example.test
+
+components:
+  api:
+    image:
+      repository: kasmweb/appserver
+      tag: "develop"
+    workerPool:
+      - name: sessions
+        queues: "session,heartbeat"
+        replicas: 1
+        queueConcurrency:
+          session: 5
+          heartbeat: 2
+      - name: housekeeping
+        queues: "monitoring,maintenance"
+        replicas: 1
+  proxy:
+    image:
+      repository: kasmweb/proxy
+      tag: "develop"
+  connectionProxy:
+    nginx:
+      image:
+        repository: kasmweb/proxy
+        tag: "develop"
+    guac:
+      enabled: true
+      image:
+        repository: kasmweb/kasm-guac
+        tag: "develop"
+    rdpGateway:
+      enabled: true
+      image:
+        repository: kasmweb/rdp-gateway
+        tag: "develop"
+    rdpHttpsGateway:
+      enabled: true
+      image:
+        repository: kasmweb/rdp-https-gateway
+        tag: "develop"
+
+observability:
+  enabled: true
+  browser:
+    enabled: true
+  collector:
+    gateway:
+      forward:
+        endpoint: "https://otlp-gateway.example.com/otlp"
+        token: "example-forward-token"

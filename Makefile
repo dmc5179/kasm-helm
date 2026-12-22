@@ -105,6 +105,11 @@ KYN_POLICIES ?= \
   tests/kyverno/resources.required.enforce.yaml \
   tests/kyverno/probes.required.yaml
 
+KYN_OPENSHIFT_POLICY := tests/kyverno/openshift-restricted-v2.yaml
+KUBECONFORM_SCHEMA_FLAGS := \
+  -schema-location default \
+  -schema-location 'tests/schemas/kubeconform/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json'
+
 # Chart directory used by `kind-load-images` to discover the image list.
 # Defaults to the current chart; `kind-load-old-images` overrides this to
 # point at the extracted previous-version chart.
@@ -151,7 +156,7 @@ CRANE_ARCH := $(subst amd64,x86_64,$(ARCH))
 CLOUD_PROVIDER_KIND_PID_FILE ?= $(CURDIR)/.kind/cloud-provider-kind.pid
 CLOUD_PROVIDER_KIND_LOG ?= $(CURDIR)/.kind/cloud-provider-kind.log
 
-.PHONY: tools lint render kubeconform kyverno unittest otel-validate readme readme-check changelog changelog-llm changelog-console changelog-console-llm changelog-check docs test build-pytest kind-up kind-down kind-recreate kind-ensure kind-load-images kind-load-old-images kind-clean-namespace kind-prep pytest-docker e2e e2e-basic e2e-split e2e-trustedca e2e-multizone e2e-externaldb e2e-backup e2e-backup-pss e2e-pss e2e-json-logging e2e-observability e2e-observability-off e2e-router e2e-otel-roundtrip e2e-otel-isolation e2e-upgrade e2e-upgrade-included e2e-upgrade-standalone e2e-settle e2e-preseed validate-preseed extract-old-chart clean
+.PHONY: tools lint render kubeconform kyverno kyverno-openshift kyverno-openshift-rendered unittest otel-validate readme readme-check changelog changelog-llm changelog-console changelog-console-llm changelog-check docs test build-pytest kind-up kind-down kind-recreate kind-ensure kind-load-images kind-load-old-images kind-clean-namespace kind-prep pytest-docker e2e e2e-basic e2e-split e2e-trustedca e2e-multizone e2e-externaldb e2e-backup e2e-backup-pss e2e-pss e2e-json-logging e2e-observability e2e-observability-off e2e-router e2e-otel-roundtrip e2e-otel-isolation e2e-upgrade e2e-upgrade-included e2e-upgrade-standalone e2e-settle e2e-preseed validate-preseed extract-old-chart clean
 
 help: ## Show available targets
 	@awk 'BEGIN {FS = ":.*## "; printf "\nUsage: make \033[36m<target>\033[0m\n"} \
@@ -338,11 +343,30 @@ kubeconform: tools render ## Validate rendered manifests against Kubernetes sche
 	  manifest_count=0; \
 	  while IFS= read -r -d '' rendered_manifest; do \
 	    echo "kubeconform $$rendered_manifest"; \
-	    $(KUBECONFORM) -strict -ignore-missing-schemas -summary "$$rendered_manifest"; \
+	    $(KUBECONFORM) -strict -ignore-missing-schemas -summary \
+	      $(KUBECONFORM_SCHEMA_FLAGS) "$$rendered_manifest"; \
 	    manifest_count=$$((manifest_count + 1)); \
 	  done < "$$manifest_list"; \
 	  if [ "$$manifest_count" -eq 0 ]; then \
 	    echo "kubeconform: no rendered manifests found under .rendered/ -- run 'make render' first" >&2; \
+	    exit 1; \
+	  fi
+kyverno-openshift: tools render ## Apply OpenShift restricted-v2 policy to OpenShift scenarios
+	@$(MAKE) kyverno-openshift-rendered
+
+kyverno-openshift-rendered: ## Apply OpenShift policy to already-rendered OpenShift scenarios
+	@set -euo pipefail; \
+	  manifest_list=$$(mktemp); \
+	  trap 'rm -f "$$manifest_list"' EXIT; \
+	  find .rendered -type f -name 'openshift-*.yaml' -print0 | sort -z > "$$manifest_list"; \
+	  manifest_count=0; \
+	  while IFS= read -r -d '' rendered_manifest; do \
+	    echo "kyverno-openshift $$rendered_manifest"; \
+	    $(KYVERNO) apply $(KYN_OPENSHIFT_POLICY) -r "$$rendered_manifest"; \
+	    manifest_count=$$((manifest_count + 1)); \
+	  done < "$$manifest_list"; \
+	  if [ "$$manifest_count" -eq 0 ]; then \
+	    echo "kyverno-openshift: no openshift-*.yaml manifests found under .rendered/" >&2; \
 	    exit 1; \
 	  fi
 
@@ -366,6 +390,7 @@ kyverno: tools render ## Apply Kyverno policies against rendered manifests
 	    echo "kyverno: no rendered manifests found under .rendered/ -- run 'make render' first" >&2; \
 	    exit 1; \
 	  fi
+	@$(MAKE) kyverno-openshift-rendered
 
 unittest: tools chart-deps ## Run helm-unittest test suites for each chart in CHARTS
 	@set -euo pipefail; \

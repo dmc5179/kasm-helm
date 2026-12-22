@@ -15,7 +15,7 @@ tests:
     asserts:
       - hasDocuments:
           count: 0
-  
+
   - it: renders db init job when initialize=true
     template: templates/db-init-job.yaml
     set:
@@ -35,7 +35,7 @@ tests:
       - matchRegex:
           path: spec.template.spec.containers[0].args[0]
           pattern: '/usr/bin/startup\.sh \|\| true'
-  
+
   - it: does not run the prepare-db-preseed init container when neither generatePreseed nor existingDefaultPropertiesSecret is set
     template: templates/db-init-job.yaml
     set:
@@ -189,6 +189,27 @@ tests:
       - equal:
           path: spec.jobTemplate.spec.template.spec.volumes[0].persistentVolumeClaim.claimName
           value: RELEASE-NAME-db-backup
+      - equal:
+          path: spec.concurrencyPolicy
+          value: Forbid
+      - notExists:
+          path: spec.startingDeadlineSeconds
+
+  - it: configures backup cronjob concurrency and starting deadline
+    template: templates/db-backup-cron.yaml
+    set:
+      dbManagement:
+        backupCron:
+          enabled: true
+          concurrencyPolicy: Replace
+          startingDeadlineSeconds: 300
+    asserts:
+      - equal:
+          path: spec.concurrencyPolicy
+          value: Replace
+      - equal:
+          path: spec.startingDeadlineSeconds
+          value: 300
 
   - it: renders backup pvc when backupCron enabled
     template: templates/db-backup-pvc.yaml
@@ -214,7 +235,7 @@ tests:
       - equal:
           path: spec.resources.requests.storage
           value: 5Gi
-  
+
   - it: renders upgrade job only when upgrade.enable=true
     template: templates/db-upgrade-job.yaml
     set:
@@ -225,7 +246,7 @@ tests:
     asserts:
       - isKind:
           of: Job
-  
+
   - it: does not render upgrade job when upgrade.enable=false
     template: templates/db-upgrade-job.yaml
     set:
@@ -418,4 +439,3 @@ tests:
     asserts:
       - hasDocuments:
           count: 0
-

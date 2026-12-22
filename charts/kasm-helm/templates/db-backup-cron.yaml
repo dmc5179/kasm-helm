@@ -11,6 +11,10 @@ metadata:
 spec:
   successfulJobsHistoryLimit: 3
   failedJobsHistoryLimit: 3
+  concurrencyPolicy: {{ .Values.dbManagement.backupCron.concurrencyPolicy }}
+  {{- if ne .Values.dbManagement.backupCron.startingDeadlineSeconds nil }}
+  startingDeadlineSeconds: {{ .Values.dbManagement.backupCron.startingDeadlineSeconds }}
+  {{- end }}
   timeZone: {{ .Values.dbManagement.backupCron.timeZone | default "Etc/UTC" }}
   schedule: {{ .Values.dbManagement.backupCron.schedule | default "0 0 * * *" | quote }}
   jobTemplate:

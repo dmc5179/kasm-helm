@@ -9,7 +9,7 @@ deploymentSize: "small"
 # publicAddr -- Set the access URL to be used for the Kasm deployment. This is the URL you will use to access
 # your Kasm deployment. This URL can be a private address, it just needs to be resolvable by systems you use
 # to interface with Kasm.
-# 
+#
 # If you create a self-signed or custom certificate, this is the value you should assign as the Common Name
 # associated with the certificate. If `certificate.certManager.enabled` is set to true, this is the
 # name used to generate the certificate.
@@ -61,7 +61,7 @@ isOpenshift: false
 nginxResolver: ""
 
 # proxyService -- Configure the external-facing service type to use.
-# Allowed service types: ClusterIP, LoadBalancer, or NodePort. 
+# Allowed service types: ClusterIP, LoadBalancer, or NodePort.
 #
 # The proxyService.annotations defined here only apply to the `proxy` service (`proxy-service-external.yaml` file).
 # If you wish to apply annotations to all services, use the annotations.service value at the bottom of this chart.
@@ -71,9 +71,17 @@ nginxResolver: ""
 # documentation for reference), you MUST use either a Route or an Ingress and set the `proxyService.type` to `ClusterIP`.
 #
 proxyService:
+  # -- External proxy Service type. Allowed values: ClusterIP, LoadBalancer, or NodePort.
   type: LoadBalancer
   annotations: {}
   labels: {}
+  # -- Fixed NodePorts for the proxy's HTTP and HTTPS ports when `type` is `NodePort`. Leave unset to
+  # let Kubernetes allocate each port.
+  nodePorts:
+    # -- Fixed NodePort for HTTP, or null for automatic allocation.
+    http: null
+    # -- Fixed NodePort for HTTPS, or null for automatic allocation.
+    https: null
 
 # directRdpService -- Configure the direct RDP Service for the Kasm RDP Gateway. Only applicable when
 # `components.connectionProxy.rdpGateway.enabled` is true.
@@ -128,8 +136,8 @@ directRdpService:
   #
   perServiceSettings: []
 
-# Configure an Ingress for your Kasm deployment. 
-# 
+# Configure an Ingress for your Kasm deployment.
+#
 ingress:
   # ingress.enabled -- Set the enabled value to `true` to use a pre-defined Ingress service to expose Kasm
   #
@@ -164,7 +172,7 @@ route:
   # Valid values: None, Subdomain
   #
   wildcardPolicy: None
-  # route.tls -- Object to define the TLS configuration for your OpenShift Route - 
+  # route.tls -- Object to define the TLS configuration for your OpenShift Route -
   # [Configuring Secure Routes](https://docs.redhat.com/en/documentation/openshift_dedicated/4/html/networking/configuring-routes#configuring-default-certificate).
   #
   tls: {}
@@ -198,12 +206,12 @@ certificate:
   #
   secretName: ""
   # certificate.certManager -- For additional cert-manager configuration/deployment information refer to the online documentation
-  # [Cert Manager Docs](https://cert-manager.io/v1.1-docs/installation/kubernetes/). 
-  # 
+  # [Cert Manager Docs](https://cert-manager.io/v1.1-docs/installation/kubernetes/).
+  #
   # NOTE: If you do not enable `cert-manager`, you must generate your own certificates and add them as a Kubernetes secret, or
   # present cloud-managed certificates.
   #
-  # Refer to [Kubernetes Secrets](https://kubernetes.io/docs/concepts/configuration/secret/), and 
+  # Refer to [Kubernetes Secrets](https://kubernetes.io/docs/concepts/configuration/secret/), and
   # [Kubernetes TLS Secret](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_create/kubectl_create_secret_tls/)
   # for more information.
   #
@@ -403,7 +411,7 @@ database:
   extraVolumes: []
   # database.extraVolumeMounts -- A list of objects for additional secrets, configmaps, or volume mounts. Useful for adding things
   #  like custom SSL certificates, config files, or data volumes Kasm Database container
-  # Example: 
+  # Example:
   #   extraVolumeMounts:
   #     - mountPath: /etc/ssl/certs/ca-certificates.crt
   #       name: pkichain
@@ -509,6 +517,10 @@ dbManagement:
     # [Kubernetes CronJob](https://kubernetes.io/docs/concepts/workloads/controllers/cron-jobs/) documentation for more information.
     #
     schedule: ""
+    # -- How concurrent backup CronJob executions are handled. Allowed values: Allow, Forbid, or Replace.
+    concurrencyPolicy: Forbid
+    # -- Optional deadline in seconds for starting a missed backup. Leave unset to use the Kubernetes default.
+    startingDeadlineSeconds: null
     # dbManagement.backupCron.timeZone -- The time zone to use for the backup cron job. The default is UTC.
     #
     timeZone: ""
@@ -570,7 +582,7 @@ components:
     extraVolumes: []
     # components.proxy.extraVolumeMounts -- A list of objects for additional secrets, configmaps, or volume mounts. Useful for adding things
     #  like custom SSL certificates, config files, or data volumes Kasm Proxy container
-    # Example: 
+    # Example:
     #   extraVolumeMounts:
     #     - mountPath: /etc/ssl/certs/ca-certificates.crt
     #       name: pkichain
@@ -651,7 +663,7 @@ components:
     extraVolumes: []
     # components.api.extraVolumeMounts -- A list of objects for additional secrets, configmaps, or volume mounts. Useful for adding things
     #  like custom SSL certificates, config files, or data volumes Kasm API container
-    # Example: 
+    # Example:
     #   extraVolumeMounts:
     #     - mountPath: /etc/ssl/certs/ca-certificates.crt
     #       name: pkichain
@@ -1271,7 +1283,7 @@ clusterDomain: "cluster.local"
 #
 nodeSelector: {}
 
-# affinity -- Configure node affinity settings for Kasm pods - 
+# affinity -- Configure node affinity settings for Kasm pods -
 # [Kubernetes Affinity](https://kubernetes.io/docs/concepts/scheduling-eviction/assign-pod-node/).
 # Kasm is not guaranteed to work with Affinity settings - use caution if you must configuring these settings.
 # The below, optional object passes in raw Affinity rules for Pods, Nodes, etc. for your environment. Make sure you
@@ -1367,7 +1379,7 @@ extraVolumes: []
 
 # extraContainerVolumeMounts -- A list of objects for additional secrets, configmaps, or volume mounts. Useful for adding things
 #  like custom SSL certificates, config files, or data volumes to all Kasm containers
-# Example: 
+# Example:
 #   extraContainerVolumeMounts:
 #     - mountPath: /etc/ssl/certs/ca-certificates.crt
 #       name: pkichain
@@ -1377,7 +1389,7 @@ extraContainerVolumeMounts: []
 
 # extraInitVolumeMounts -- A list of objects for additional secrets, configmaps, or volume mounts. Useful for adding things
 #  like custom SSL certificates, config files, or data volumes to all Kasm Service Init containers
-# Example: 
+# Example:
 #   extraInitVolumeMounts:
 #     - mountPath: /etc/ssl/certs/ca-certificates.crt
 #       name: pkichain
@@ -1429,7 +1441,7 @@ extraObjects: []
 # during database initialization.
 #
 # NOTE: This data is only used during DB initialization and does not have any effect on live Kasm
-# configuration settings. 
+# configuration settings.
 #
 kasmConfig:
   # kasmConfig.generatePreseed -- Enable generation of a custom DB initialization configuration to

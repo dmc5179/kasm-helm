@@ -1243,12 +1243,14 @@ Dedup rules:
     name: {{ include "kasm.name" (list . "caBundleScript" "configmap") }}
     defaultMode: 0555
 - name: ca-tmp
-  emptyDir: {}
+  emptyDir:
+    sizeLimit: 256Mi
 - name: usr-local-share
   configMap:
     name: {{ .Values.trustedCaBundle.configMapName | default (include "kasm.name" (list . "caBundleCert" "configmap")) }}
 - name: etc-ssl-certs
-  emptyDir: {}
+  emptyDir:
+    sizeLimit: 64Mi
 {{- end }}
 {{- end }}
 

@@ -23,6 +23,12 @@ tests:
           pattern: ca-bundle-script$
       - exists:
           path: spec.template.spec.volumes[?(@.name=="etc-ssl-certs")]
+      - equal:
+          path: spec.template.spec.volumes[?(@.name=="ca-tmp")].emptyDir.sizeLimit
+          value: 256Mi
+      - equal:
+          path: spec.template.spec.volumes[?(@.name=="etc-ssl-certs")].emptyDir.sizeLimit
+          value: 64Mi
       - exists:
           path: spec.template.spec.initContainers[?(@.name=="trusted-ca-init")]
       - exists:
@@ -45,7 +51,7 @@ tests:
           path: spec.template.spec.initContainers[?(@.name=="trusted-ca-init")]
 
   - it: mounts trusted CA ConfigMap with dynamic name when enabled and no name provided
-    values: 
+    values:
       - ../../../tests/values/trustedca-dynamic-name.yaml
     asserts:
       - exists:

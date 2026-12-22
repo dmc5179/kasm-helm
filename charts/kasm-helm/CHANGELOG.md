@@ -25,6 +25,7 @@ See [Migrating to connection-proxy](./README.md#migrating-to-connection-proxy) f
 
 ### Added
 
+- Add OpenShift-injected cluster trust bundles and service-ca serving certificates for zone-scoped proxy Services, including bounded startup waiting for asynchronous trust injection and automatic reencrypt Route trust.
 - Add an OpenShift static test gate covering restricted-v2 security contexts and OpenShift Route schema validation.
 - Let OpenShift assign the database preseed init container's UID and GID while retaining its restricted container security settings.
 - Support `proxyService.type: NodePort`, including optional fixed HTTP and HTTPS NodePorts; declare Kubernetes 1.24 as the chart minimum; add backup CronJob concurrency and missed-start controls; and bound trusted-CA scratch volumes.

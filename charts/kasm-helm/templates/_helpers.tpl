@@ -435,7 +435,40 @@ Where:
   the real implementation.
 */}}
 {{- define "kasm.securityContext" -}}
+{{- $rootContext := index . 0 -}}
+{{- $context := index . 2 -}}
+{{- $simulate := and $rootContext.Values.isOpenshift $rootContext.Values.testing.simulateOpenshiftUid.enabled -}}
+{{- if and $rootContext.Values.applySecurity $simulate -}}
+{{- $ro := true -}}
+{{- if ge (len .) 4 -}}
+  {{- $opts := index . 3 -}}
+  {{- if and $opts (hasKey $opts "readOnlyRootFilesystem") -}}
+    {{- $ro = get $opts "readOnlyRootFilesystem" -}}
+  {{- end -}}
+{{- end -}}
+securityContext:
+  {{- if eq $context "pod" }}
+  runAsUser: {{ printf "%.0f" (float64 $rootContext.Values.testing.simulateOpenshiftUid.uid) }}
+  runAsGroup: 0
+  fsGroup: {{ printf "%.0f" (float64 $rootContext.Values.testing.simulateOpenshiftUid.fsGroup) }}
+  fsGroupChangePolicy: OnRootMismatch
+  {{- else if eq $context "container" }}
+  runAsUser: {{ printf "%.0f" (float64 $rootContext.Values.testing.simulateOpenshiftUid.uid) }}
+  runAsGroup: 0
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: {{ $ro }}
+  runAsNonRoot: true
+  capabilities:
+    drop:
+      - ALL
+  seccompProfile:
+    type: RuntimeDefault
+  {{- else -}}
+    {{- printf "ERROR: Invalid context value '%s'. Allowed values are %s" $context "pod, container" | fail }}
+  {{- end -}}
+{{- else -}}
 {{- include "kasm.common.securityContext" . -}}
+{{- end -}}
 {{- end -}}
 
 {{/*

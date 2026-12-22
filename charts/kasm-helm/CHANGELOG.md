@@ -25,6 +25,7 @@ See [Migrating to connection-proxy](./README.md#migrating-to-connection-proxy) f
 
 ### Added
 
+- Add kind and real-OpenShift runtime harnesses for validating arbitrary restricted-v2 UIDs, Routes, trusted CA injection, network policy, database initialization, and backups.
 - Add an OpenShift static test gate covering restricted-v2 security contexts and OpenShift Route schema validation.
 - Let OpenShift assign the database preseed init container's UID and GID while retaining its restricted container security settings.
 - Support `proxyService.type: NodePort`, including optional fixed HTTP and HTTPS NodePorts; declare Kubernetes 1.24 as the chart minimum; add backup CronJob concurrency and missed-start controls; and bound trusted-CA scratch volumes.

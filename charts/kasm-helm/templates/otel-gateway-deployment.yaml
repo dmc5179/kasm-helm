@@ -55,7 +55,7 @@ spec:
       imagePullSecrets:
         - name: {{ $.Values.imagePullSecrets.name | default (printf "%s-image-pull-secret" $.Release.Name) }}
       {{- end }}
-      {{- include "kasm.common.securityContext" (list $ 10001 "pod") | nindent 6 }}
+      {{- include "kasm.securityContext" (list $ 10001 "pod") | nindent 6 }}
       {{- with $.Values.nodeSelector }}
       nodeSelector: {{ toYaml . | nindent 8 }}
       {{- end }}
@@ -69,7 +69,7 @@ spec:
         - name: {{ include "kasm.common.name" (list $ "otel-gateway-wait-clickhouse" "container") }}
           image: {{ $constants.clickhouse.image }}
           imagePullPolicy: {{ $.Values.imagePullPolicy }}
-          {{- include "kasm.common.securityContext" (list $ 101 "container") | nindent 10 }}
+          {{- include "kasm.securityContext" (list $ 101 "container") | nindent 10 }}
           command:
             - /bin/sh
             - -c
@@ -154,7 +154,7 @@ spec:
           {{- else }}
           resources: {{- include "resources.preset" (dict "node" "otel-gateway" "size" $.Values.deploymentSize) | nindent 12 }}
           {{- end }}
-          {{- include "kasm.common.securityContext" (list $ 10001 "container") | nindent 10 }}
+          {{- include "kasm.securityContext" (list $ 10001 "container") | nindent 10 }}
       volumes:
         - name: config
           configMap:

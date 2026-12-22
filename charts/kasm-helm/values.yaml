@@ -46,6 +46,22 @@ kasmZones: []
 # set them in accordance with [OpenShift UIDs](https://www.redhat.com/en/blog/a-guide-to-openshift-and-uids) documentation.
 isOpenshift: false
 
+# testing -- Test harness controls. Do not enable these settings in production.
+testing:
+  # testing.simulateOpenshiftUid -- TESTING ONLY: on non-OpenShift test
+  # clusters, simulate the UID/GID fields that restricted-v2 injects. This has
+  # an effect only when isOpenshift is also true.
+  simulateOpenshiftUid:
+    # testing.simulateOpenshiftUid.enabled -- TESTING ONLY: enable
+    # arbitrary-UID simulation.
+    enabled: false
+    # testing.simulateOpenshiftUid.uid -- TESTING ONLY: arbitrary UID assigned
+    # to every workload.
+    uid: 1000870000
+    # testing.simulateOpenshiftUid.fsGroup -- TESTING ONLY: namespace-range
+    # fsGroup assigned to pods.
+    fsGroup: 1000870000
+
 # serviceAccount -- Configure the ServiceAccount used by every chart workload.
 serviceAccount:
   # serviceAccount.create -- Create a release-scoped ServiceAccount. When false, `name` is used,

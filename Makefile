@@ -82,6 +82,10 @@ E2E_KEEP ?=
 # genuinely needs a different overlay (none currently do).
 E2E_IMAGE_VALUES ?= /e2e-values/pubsub-images.yaml
 E2E_ARTIFACT_DIR ?= /e2e/artifacts
+OCP_ARTIFACT_DIR ?= $(CURDIR)/artifacts/e2e-openshift
+OCP_APPS_DOMAIN ?=
+E2E_WS_HOLD_SECONDS ?= 0
+KEEP_NAMESPACE ?= 0
 E2E_DNS_RETRIES ?= 2
 E2E_DNS_BACKOFF_SECONDS ?= 10
 # Pause between scenarios in `make e2e` to let cluster state settle
@@ -590,6 +594,10 @@ kind-recreate: ## Destroy and recreate the kind cluster
 
 kind-ensure: tools $(CURDIR)/.kind ## Create kind cluster if it does not exist
 	@set -euo pipefail; \
+	if [ "$(MAKEFLAGS)" = "n" ]; then \
+		echo "Kind cluster '$(KIND_CLUSTER_NAME)' would be created or reused"; \
+		exit 0; \
+	fi; \
 	if $(KIND) get clusters | grep -q "^$(KIND_CLUSTER_NAME)$$"; then \
 		echo "Kind cluster '$(KIND_CLUSTER_NAME)' already exists"; \
 		$(KIND) get kubeconfig --name $(KIND_CLUSTER_NAME) > $(KIND_KUBECONFIG); \
@@ -794,6 +802,18 @@ e2e: ## Run all e2e scenarios sequentially (requires kind cluster)
 
 e2e-basic: kind-prep build-pytest ## Basic install and login page verification
 	$(MAKE) pytest-docker E2E_SCENARIO=e2e-basic PYTEST_ARGS="test_01_basic_deploy.py"
+
+# e2e-openshift-uid.yaml deliberately does not match kyverno-openshift-rendered's openshift-*
+# selection: this kind-only scenario sets numeric IDs to emulate SCC injection, while that static
+# gate verifies that real OpenShift manifests leave IDs for restricted-v2 to assign.
+e2e-arbitrary-uid: kind-prep build-pytest ## Simulate restricted-v2 arbitrary UID/GID injection on kind
+	$(MAKE) pytest-docker E2E_SCENARIO=e2e-arbitrary-uid PYTEST_ARGS="test_19_arbitrary_uid.py"
+
+e2e-openshift: chart-deps ## Validate OpenShift scenarios against the cluster selected by KUBECONFIG
+	E2E_NAMESPACE=$(E2E_NAMESPACE) E2E_RELEASE=$(E2E_RELEASE) \
+	  OCP_APPS_DOMAIN=$(OCP_APPS_DOMAIN) OCP_ARTIFACT_DIR=$(OCP_ARTIFACT_DIR) \
+	  E2E_WS_HOLD_SECONDS=$(E2E_WS_HOLD_SECONDS) KEEP_NAMESPACE=$(KEEP_NAMESPACE) \
+	  ./scripts/e2e-openshift.sh
 
 # A non-empty components.api.workerPool depends on the pub/sub backend (API absorbing the
 # manager role, BullMQ-on-PostgreSQL) that is not in a released tag — covered

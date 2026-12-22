@@ -1,0 +1,4 @@
+isOpenshift: true
+
+networkPolicy:
+  enabled: true

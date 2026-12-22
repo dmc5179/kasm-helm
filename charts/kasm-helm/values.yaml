@@ -9,7 +9,7 @@ deploymentSize: "small"
 # publicAddr -- Set the access URL to be used for the Kasm deployment. This is the URL you will use to access
 # your Kasm deployment. This URL can be a private address, it just needs to be resolvable by systems you use
 # to interface with Kasm.
-# 
+#
 # If you create a self-signed or custom certificate, this is the value you should assign as the Common Name
 # associated with the certificate. If `certificate.certManager.enabled` is set to true, this is the
 # name used to generate the certificate.
@@ -46,6 +46,43 @@ kasmZones: []
 # set them in accordance with [OpenShift UIDs](https://www.redhat.com/en/blog/a-guide-to-openshift-and-uids) documentation.
 isOpenshift: false
 
+# serviceAccount -- Configure the ServiceAccount used by every chart workload.
+serviceAccount:
+  # serviceAccount.create -- Create a release-scoped ServiceAccount. When false, `name` is used,
+  # or the namespace's `default` ServiceAccount when `name` is empty.
+  create: true
+  # serviceAccount.name -- Override the ServiceAccount name. Empty uses the chart's release-based name.
+  name: ""
+  # serviceAccount.annotations -- Annotations added to the chart-created ServiceAccount.
+  annotations: {}
+  # serviceAccount.automountServiceAccountToken -- Mount Kubernetes API credentials into workload pods.
+  # Kasm workloads do not require Kubernetes API access, so this is disabled by default.
+  automountServiceAccountToken: false
+
+# networkPolicy -- Configure release-scoped NetworkPolicies. Enabling this denies ingress and egress
+# by default for this release's pods, then permits DNS and the chart's in-release Service flows.
+# Kasm agents, RDP hosts, SSO/identity providers, licensing endpoints, external telemetry backends,
+# and other internet destinations must be added to `extraEgress`.
+networkPolicy:
+  # networkPolicy.enabled -- Render NetworkPolicies for the release.
+  enabled: false
+  # networkPolicy.ingressNamespaceSelector -- Namespace selector allowed to reach the proxy Service.
+  # Empty selects the OpenShift ingress namespace label when `isOpenshift=true`; otherwise it selects
+  # the `ingress-nginx` namespace. Set a selector here to override that platform-aware default.
+  ingressNamespaceSelector: {}
+  # networkPolicy.externalSources -- NetworkPolicyPeer entries allowed to reach externally exposed
+  # proxy and direct-RDP ports. Empty allows any source only when the corresponding Service is a
+  # LoadBalancer or NodePort; set peers explicitly to restrict those externally exposed ports.
+  externalSources: []
+  # networkPolicy.dbEgress -- NetworkPolicyPeer entries (normally `ipBlock` CIDRs) for an external
+  # PostgreSQL server. Required with `database.standalone=true`; Kubernetes policies cannot match DNS names.
+  dbEgress: []
+  # networkPolicy.extraEgress -- Additional raw NetworkPolicy egress rules. Add destinations required
+  # by Kasm agents, RDP hosts, SSO, licensing, external collectors, and other external integrations.
+  extraEgress: []
+  # networkPolicy.extraIngress -- Additional raw NetworkPolicy ingress rules for release pods.
+  extraIngress: []
+
 # nginxResolver -- The IP address used by the `resolver` directive in the Kasm nginx configs (proxy and
 # connection-proxy) for dynamic upstream DNS resolution.
 #
@@ -61,7 +98,7 @@ isOpenshift: false
 nginxResolver: ""
 
 # proxyService -- Configure the external-facing service type to use.
-# Allowed service types: ClusterIP, LoadBalancer, or NodePort. 
+# Allowed service types: ClusterIP, LoadBalancer, or NodePort.
 #
 # The proxyService.annotations defined here only apply to the `proxy` service (`proxy-service-external.yaml` file).
 # If you wish to apply annotations to all services, use the annotations.service value at the bottom of this chart.
@@ -128,8 +165,8 @@ directRdpService:
   #
   perServiceSettings: []
 
-# Configure an Ingress for your Kasm deployment. 
-# 
+# Configure an Ingress for your Kasm deployment.
+#
 ingress:
   # ingress.enabled -- Set the enabled value to `true` to use a pre-defined Ingress service to expose Kasm
   #
@@ -164,7 +201,7 @@ route:
   # Valid values: None, Subdomain
   #
   wildcardPolicy: None
-  # route.tls -- Object to define the TLS configuration for your OpenShift Route - 
+  # route.tls -- Object to define the TLS configuration for your OpenShift Route -
   # [Configuring Secure Routes](https://docs.redhat.com/en/documentation/openshift_dedicated/4/html/networking/configuring-routes#configuring-default-certificate).
   #
   tls: {}
@@ -198,12 +235,12 @@ certificate:
   #
   secretName: ""
   # certificate.certManager -- For additional cert-manager configuration/deployment information refer to the online documentation
-  # [Cert Manager Docs](https://cert-manager.io/v1.1-docs/installation/kubernetes/). 
-  # 
+  # [Cert Manager Docs](https://cert-manager.io/v1.1-docs/installation/kubernetes/).
+  #
   # NOTE: If you do not enable `cert-manager`, you must generate your own certificates and add them as a Kubernetes secret, or
   # present cloud-managed certificates.
   #
-  # Refer to [Kubernetes Secrets](https://kubernetes.io/docs/concepts/configuration/secret/), and 
+  # Refer to [Kubernetes Secrets](https://kubernetes.io/docs/concepts/configuration/secret/), and
   # [Kubernetes TLS Secret](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_create/kubectl_create_secret_tls/)
   # for more information.
   #
@@ -403,7 +440,7 @@ database:
   extraVolumes: []
   # database.extraVolumeMounts -- A list of objects for additional secrets, configmaps, or volume mounts. Useful for adding things
   #  like custom SSL certificates, config files, or data volumes Kasm Database container
-  # Example: 
+  # Example:
   #   extraVolumeMounts:
   #     - mountPath: /etc/ssl/certs/ca-certificates.crt
   #       name: pkichain
@@ -570,7 +607,7 @@ components:
     extraVolumes: []
     # components.proxy.extraVolumeMounts -- A list of objects for additional secrets, configmaps, or volume mounts. Useful for adding things
     #  like custom SSL certificates, config files, or data volumes Kasm Proxy container
-    # Example: 
+    # Example:
     #   extraVolumeMounts:
     #     - mountPath: /etc/ssl/certs/ca-certificates.crt
     #       name: pkichain
@@ -651,7 +688,7 @@ components:
     extraVolumes: []
     # components.api.extraVolumeMounts -- A list of objects for additional secrets, configmaps, or volume mounts. Useful for adding things
     #  like custom SSL certificates, config files, or data volumes Kasm API container
-    # Example: 
+    # Example:
     #   extraVolumeMounts:
     #     - mountPath: /etc/ssl/certs/ca-certificates.crt
     #       name: pkichain
@@ -1271,7 +1308,7 @@ clusterDomain: "cluster.local"
 #
 nodeSelector: {}
 
-# affinity -- Configure node affinity settings for Kasm pods - 
+# affinity -- Configure node affinity settings for Kasm pods -
 # [Kubernetes Affinity](https://kubernetes.io/docs/concepts/scheduling-eviction/assign-pod-node/).
 # Kasm is not guaranteed to work with Affinity settings - use caution if you must configuring these settings.
 # The below, optional object passes in raw Affinity rules for Pods, Nodes, etc. for your environment. Make sure you
@@ -1367,7 +1404,7 @@ extraVolumes: []
 
 # extraContainerVolumeMounts -- A list of objects for additional secrets, configmaps, or volume mounts. Useful for adding things
 #  like custom SSL certificates, config files, or data volumes to all Kasm containers
-# Example: 
+# Example:
 #   extraContainerVolumeMounts:
 #     - mountPath: /etc/ssl/certs/ca-certificates.crt
 #       name: pkichain
@@ -1377,7 +1414,7 @@ extraContainerVolumeMounts: []
 
 # extraInitVolumeMounts -- A list of objects for additional secrets, configmaps, or volume mounts. Useful for adding things
 #  like custom SSL certificates, config files, or data volumes to all Kasm Service Init containers
-# Example: 
+# Example:
 #   extraInitVolumeMounts:
 #     - mountPath: /etc/ssl/certs/ca-certificates.crt
 #       name: pkichain
@@ -1429,7 +1466,7 @@ extraObjects: []
 # during database initialization.
 #
 # NOTE: This data is only used during DB initialization and does not have any effect on live Kasm
-# configuration settings. 
+# configuration settings.
 #
 kasmConfig:
   # kasmConfig.generatePreseed -- Enable generation of a custom DB initialization configuration to

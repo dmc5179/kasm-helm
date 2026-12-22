@@ -26,8 +26,8 @@ See [Migrating to connection-proxy](./README.md#migrating-to-connection-proxy) f
 ### Added
 
 - Add OpenShift-injected cluster trust bundles and service-ca serving certificates for zone-scoped proxy Services, including bounded startup waiting for asynchronous trust injection and automatic reencrypt Route trust.
-- Add kind and real-OpenShift runtime harnesses for validating arbitrary restricted-v2 UIDs, Routes, trusted CA injection, network policy, database initialization, and backups.
-- Add an OpenShift static test gate covering restricted-v2 security contexts and OpenShift Route schema validation.
+- Add kind and real-OpenShift runtime harnesses for validating arbitrary restricted-v2 UIDs, scenario-owned Route/TLS settings, trusted and service CA injection, network policy, database initialization, and backups; the harness also has a cluster-free render self-test.
+- Add an OpenShift static test gate covering restricted-v2 security contexts (including the Pod Security Standards safe-sysctl allowlist), OpenShift Route schema validation, and every OpenShift e2e scenario's exact Helm arguments.
 - Let OpenShift assign the database preseed init container's UID and GID while retaining its restricted container security settings.
 - Support `proxyService.type: NodePort`, including optional fixed HTTP and HTTPS NodePorts; declare Kubernetes 1.24 as the chart minimum; add backup CronJob concurrency and missed-start controls; and bound trusted-CA scratch volumes.
 - OpenShift Routes now apply a configurable long-lived session timeout, support HSTS, reencrypt destination CAs, and Secret-backed external certificates with optional least-privilege router RBAC. Route TLS termination and backend protocol combinations are validated at render time, and primary/multizone Routes share the same settings.

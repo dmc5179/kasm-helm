@@ -8,15 +8,65 @@ apps_domain=${OCP_APPS_DOMAIN:-}
 ws_hold_seconds=${E2E_WS_HOLD_SECONDS:-0}
 keep_namespace=${KEEP_NAMESPACE:-0}
 chart_dir=${CHART_DIR:-charts/kasm-helm}
+trust_wait_seconds=${E2E_TRUST_WAIT_SECONDS:-120}
 failures=0
 project_created=0
 scenario_dir=""
 
-scenarios=(
-  tests/values/openshift-full.yaml
-  tests/values/openshift-trust.yaml
-  tests/values/openshift-networkpolicy.yaml
-)
+default_scenarios="tests/values/openshift-full.yaml tests/values/openshift-trust.yaml tests/values/openshift-networkpolicy.yaml"
+read -r -a scenarios <<<"${E2E_OPENSHIFT_SCENARIOS:-$default_scenarios}"
+
+value() {
+  local expression=$1
+  local values_file=$2
+  yq eval -r "$expression" "$values_file"
+}
+
+build_helm_args() {
+  local values_file=$1
+  local public_address=$2
+  local cert_file=$3
+  local route_enabled_set cert_manager_enabled destination_ca trusted_enabled trust_inject trust_certs
+
+  helm_args=(-f "$values_file" --set-string "publicAddr=$public_address")
+  route_enabled_set=$(value '.route != null and (.route | has("enabled"))' "$values_file")
+  if [[ "$route_enabled_set" != "true" ]]; then
+    helm_args+=(--set ingress.enabled=false --set route.enabled=true)
+  fi
+
+  # The chart's workloads mount certificate.secretName unless cert-manager creates it.
+  cert_manager_enabled=$(value '.certificate.certManager.enabled // false' "$values_file")
+  scenario_tls_secret=""
+  if [[ "$cert_manager_enabled" != "true" ]]; then
+    scenario_tls_secret=$(value '.certificate.secretName // ""' "$values_file")
+    if [[ -z "$scenario_tls_secret" ]]; then
+      scenario_tls_secret=kasm-e2e-tls
+      helm_args+=(--set-string "certificate.secretName=$scenario_tls_secret")
+    fi
+  fi
+
+  destination_ca=$(value '.route.tls.destinationCACertificate // ""' "$values_file")
+  if [[ -n "$destination_ca" ]]; then
+    helm_args+=(--set-file "route.tls.destinationCACertificate=$cert_file")
+  fi
+
+  trusted_enabled=$(value '.trustedCaBundle.enabled // false' "$values_file")
+  trust_inject=$(value '.trustedCaBundle.openshiftInject // false' "$values_file")
+  trust_certs=$(value '(.trustedCaBundle.caCerts // {}) | length' "$values_file")
+  if [[ "$trusted_enabled" == "true" && "$trust_inject" != "true" && "$trust_certs" == "0" ]]; then
+    helm_args+=(--set-file "trustedCaBundle.caCerts.ca-bundle\\.crt=$cert_file")
+  fi
+}
+
+if [[ "${1:-}" == "--print-helm-args" ]]; then
+  [[ $# -eq 2 ]] || { printf 'Usage: %s --print-helm-args <values-file>\n' "$0" >&2; exit 2; }
+  command -v yq >/dev/null 2>&1 || { printf 'Required command not found: yq\n' >&2; exit 2; }
+  build_helm_args "$2" "${OCP_APPS_DOMAIN:-kasm-e2e.apps.example.test}" \
+    "${E2E_TLS_CERT_FILE:-/tmp/kasm-e2e-dummy-ca.pem}"
+  printf '%q ' "${helm_args[@]}"
+  printf '\n'
+  exit 0
+fi
 
 mkdir -p "$artifacts"
 summary="$artifacts/summary.tsv"
@@ -32,7 +82,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-for command in oc helm curl jq openssl column; do
+for command in oc helm curl jq openssl column yq; do
   if ! command -v "$command" >/dev/null 2>&1; then
     printf 'Required command not found: %s\n' "$command" >&2
     exit 2
@@ -63,9 +113,6 @@ tls_cert="$artifacts/tls.crt"
 openssl req -x509 -newkey rsa:2048 -nodes -days 2 \
   -subj "/CN=${public_addr}" -addext "subjectAltName=DNS:${public_addr}" \
   -keyout "$tls_key" -out "$tls_cert" >"$artifacts/openssl.log" 2>&1
-oc create secret tls kasm-e2e-tls --cert="$tls_cert" --key="$tls_key" -n "$namespace" \
-  >"$artifacts/tls-secret.log"
-
 record() {
   local name=$1
   local result=$2
@@ -124,26 +171,29 @@ dump_scenario_diagnostics() {
 run_scenario() {
   local values_file=$1
   local scenario start_failures route_name route_host http_code resolver configmap_name
+  local db_initialize backup_enabled trusted_enabled trust_inject service_ca route_termination
   scenario=$(basename "$values_file" .yaml)
   scenario_dir="$artifacts/$scenario"
   mkdir -p "$scenario_dir"
   printf 'CHECK\tRESULT\tDETAIL\n' >"$scenario_dir/checks.tsv"
   start_failures=$failures
 
+  build_helm_args "$values_file" "$public_addr" "$tls_cert"
+  printf 'helm arguments: '; printf '%q ' "${helm_args[@]}"; printf '\n'
+  if [[ -n "$scenario_tls_secret" ]]; then
+    oc create secret tls "$scenario_tls_secret" --cert="$tls_cert" --key="$tls_key" -n "$namespace" \
+      --dry-run=client -o yaml | oc apply -f - >"$scenario_dir/tls-secret.log"
+  fi
+
+  db_initialize=$(value '.dbManagement.initialize // true' "$values_file")
+  backup_enabled=$(value '.dbManagement.backupCron.enabled // false' "$values_file")
+  trusted_enabled=$(value '.trustedCaBundle.enabled // false' "$values_file")
+  trust_inject=$(value '.trustedCaBundle.openshiftInject // false' "$values_file")
+  service_ca=$(value '.serviceCa.enabled // false' "$values_file")
+  route_termination=$(value '.route.tls.termination // "edge"' "$values_file")
+
   if helm upgrade --install "$release" "$chart_dir" -n "$namespace" --timeout 20m \
-    -f "$values_file" \
-    --set-string publicAddr="$public_addr" \
-    --set-string certificate.secretName=kasm-e2e-tls \
-    --set ingress.enabled=false \
-    --set route.enabled=true \
-    --set-string route.backendProtocol=http \
-    --set-string route.tls.termination=edge \
-    --set-string route.tls.destinationCACertificate= \
-    --set dbManagement.initialize=true \
-    --set dbManagement.backupCron.enabled=true \
-    --set trustedCaBundle.enabled=true \
-    --set-string trustedCaBundle.configMapName=kasm-e2e-trust \
-    --set-file 'trustedCaBundle.caCerts.ca-bundle\.crt'="$tls_cert" \
+    "${helm_args[@]}" \
     >"$scenario_dir/helm.log" 2>&1; then
     record "Helm install" PASS
   else
@@ -153,14 +203,18 @@ run_scenario() {
     return
   fi
 
-  if oc wait -n "$namespace" --for=condition=Complete \
+  if [[ "$db_initialize" != "true" ]]; then
+    record "database init job Completed" SKIP "dbManagement.initialize=false"
+  elif oc wait -n "$namespace" --for=condition=Complete \
     "job/${release}-db-init" --timeout=10m >"$scenario_dir/db-init-wait.log" 2>&1; then
     record "database init job Completed" PASS
   else
     record "database init job Completed" FAIL "see db-init-wait.log"
   fi
 
-  if oc create job -n "$namespace" "${release}-backup-e2e" \
+  if [[ "$backup_enabled" != "true" ]]; then
+    record "database backup job Completed" SKIP "dbManagement.backupCron.enabled=false"
+  elif oc create job -n "$namespace" "${release}-backup-e2e" \
     --from="cronjob/${release}-db-backup" >"$scenario_dir/backup-create.log" 2>&1 && \
     oc wait -n "$namespace" --for=condition=Complete "job/${release}-backup-e2e" \
       --timeout=10m >"$scenario_dir/backup-wait.log" 2>&1; then
@@ -195,9 +249,9 @@ run_scenario() {
   http_code=$(curl --silent --show-error --insecure --output "$scenario_dir/login.html" \
     --write-out '%{http_code}' "https://${route_host}/" 2>"$scenario_dir/curl.err" || true)
   if [[ "$http_code" == "200" ]] && grep -qi 'kasm' "$scenario_dir/login.html"; then
-    record "Route HTTPS login page returns 200" PASS
+    record "${route_termination} Route HTTPS login page returns 200" PASS
   else
-    record "Route HTTPS login page returns 200" FAIL "HTTP ${http_code:-none}"
+    record "${route_termination} Route HTTPS login page returns 200" FAIL "HTTP ${http_code:-none}"
   fi
 
   resolver=$(oc get configmap -n "$namespace" -l \
@@ -209,14 +263,52 @@ run_scenario() {
     record "nginx resolver equals openshift-dns Service IP" FAIL "got ${resolver:-empty}; want $dns_ip"
   fi
 
-  configmap_name=$(oc get configmap -n "$namespace" -l \
-    "app.kubernetes.io/instance=${release},app.kubernetes.io/component=ca-bundle-cert" \
-    -o jsonpath='{.items[0].metadata.name}')
-  if [[ -n "$configmap_name" ]] && [[ -n $(oc get configmap "$configmap_name" -n "$namespace" \
-    -o jsonpath='{.data.ca-bundle\.crt}') ]]; then
-    record "trust ConfigMap contains ca-bundle.crt" PASS "$configmap_name"
+  if [[ "$trusted_enabled" != "true" ]]; then
+    record "trust ConfigMap contains ca-bundle.crt" SKIP "trustedCaBundle.enabled=false"
   else
-    record "trust ConfigMap contains ca-bundle.crt" FAIL "${configmap_name:-ConfigMap not found}"
+    if [[ "$trust_inject" == "true" ]]; then
+      configmap_name=$(oc get configmap -n "$namespace" \
+        -l "config.openshift.io/inject-trusted-cabundle=true,app.kubernetes.io/instance=${release}" \
+        -o jsonpath='{.items[0].metadata.name}' 2>/dev/null || true)
+      elapsed=0
+      while [[ -z "$configmap_name" || -z $(oc get configmap "$configmap_name" -n "$namespace" \
+        -o jsonpath='{.data.ca-bundle\.crt}' 2>/dev/null) ]]; do
+        if (( elapsed >= trust_wait_seconds )); then break; fi
+        sleep 2
+        elapsed=$((elapsed + 2))
+        configmap_name=$(oc get configmap -n "$namespace" \
+          -l "config.openshift.io/inject-trusted-cabundle=true,app.kubernetes.io/instance=${release}" \
+          -o jsonpath='{.items[0].metadata.name}' 2>/dev/null || true)
+      done
+    else
+      configmap_name=$(oc get configmap -n "$namespace" -l \
+        "app.kubernetes.io/instance=${release},app.kubernetes.io/component=ca-bundle-cert" \
+        -o jsonpath='{.items[0].metadata.name}' 2>/dev/null || true)
+    fi
+    if [[ -n "$configmap_name" ]] && [[ -n $(oc get configmap "$configmap_name" -n "$namespace" \
+      -o jsonpath='{.data.ca-bundle\.crt}' 2>/dev/null) ]]; then
+      record "trust ConfigMap contains ca-bundle.crt" PASS "$configmap_name"
+    else
+      record "trust ConfigMap contains ca-bundle.crt" FAIL "${configmap_name:-ConfigMap not found}"
+    fi
+  fi
+
+  if [[ "$service_ca" == "true" ]]; then
+    service_ca_errors=$(oc get service -n "$namespace" -l \
+      "app.kubernetes.io/instance=${release},app.kubernetes.io/component=proxy" -o json | jq -r \
+      '.items[] | [.metadata.name, .metadata.annotations["service.beta.openshift.io/serving-cert-secret-name"]] | @tsv' |
+      while IFS=$'\t' read -r service_name secret_name; do
+        if [[ -z "$secret_name" ]]; then
+          printf '%s: annotation missing\n' "$service_name"
+        elif [[ -z $(oc get secret "$secret_name" -n "$namespace" -o jsonpath='{.data.tls\.crt}' 2>/dev/null) ]]; then
+          printf '%s: Secret %s missing tls.crt\n' "$service_name" "$secret_name"
+        fi
+      done)
+    if [[ -z "$service_ca_errors" ]]; then
+      record "proxy Services have service-ca certificate Secrets" PASS
+    else
+      record "proxy Services have service-ca certificate Secrets" FAIL "$service_ca_errors"
+    fi
   fi
 
   if (( ws_hold_seconds > 0 )); then

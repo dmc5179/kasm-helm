@@ -1,4 +1,7 @@
 isOpenshift: true
 
+proxyService:
+  type: ClusterIP
+
 networkPolicy:
   enabled: true

@@ -160,7 +160,7 @@ CRANE_ARCH := $(subst amd64,x86_64,$(ARCH))
 CLOUD_PROVIDER_KIND_PID_FILE ?= $(CURDIR)/.kind/cloud-provider-kind.pid
 CLOUD_PROVIDER_KIND_LOG ?= $(CURDIR)/.kind/cloud-provider-kind.log
 
-.PHONY: tools lint render kubeconform kyverno kyverno-openshift kyverno-openshift-rendered unittest otel-validate readme readme-check changelog changelog-llm changelog-console changelog-console-llm changelog-check docs test build-pytest kind-up kind-down kind-recreate kind-ensure kind-load-images kind-load-old-images kind-clean-namespace kind-prep pytest-docker e2e e2e-basic e2e-split e2e-trustedca e2e-multizone e2e-externaldb e2e-backup e2e-backup-pss e2e-pss e2e-json-logging e2e-observability e2e-observability-off e2e-router e2e-otel-roundtrip e2e-otel-isolation e2e-upgrade e2e-upgrade-included e2e-upgrade-standalone e2e-settle e2e-preseed validate-preseed extract-old-chart clean
+.PHONY: tools lint render kubeconform kyverno kyverno-openshift kyverno-openshift-rendered kyverno-openshift-cases e2e-openshift-selftest unittest otel-validate readme readme-check changelog changelog-llm changelog-console changelog-console-llm changelog-check docs test build-pytest kind-up kind-down kind-recreate kind-ensure kind-load-images kind-load-old-images kind-clean-namespace kind-prep pytest-docker e2e e2e-basic e2e-split e2e-trustedca e2e-multizone e2e-externaldb e2e-backup e2e-backup-pss e2e-pss e2e-json-logging e2e-observability e2e-observability-off e2e-router e2e-otel-roundtrip e2e-otel-isolation e2e-upgrade e2e-upgrade-included e2e-upgrade-standalone e2e-settle e2e-preseed validate-preseed extract-old-chart clean
 
 help: ## Show available targets
 	@awk 'BEGIN {FS = ":.*## "; printf "\nUsage: make \033[36m<target>\033[0m\n"} \
@@ -396,6 +396,7 @@ kyverno: tools render ## Apply Kyverno policies against rendered manifests
 	  fi
 	@$(MAKE) kyverno-openshift-rendered
 	@$(MAKE) kyverno-openshift-cases
+	@$(MAKE) e2e-openshift-selftest
 
 kyverno-openshift-cases: tools ## Verify restricted-v2 positive and negative regression cases
 	@set -euo pipefail; \
@@ -408,6 +409,20 @@ kyverno-openshift-cases: tools ## Verify restricted-v2 positive and negative reg
 	  $(KYVERNO) apply $(KYN_OPENSHIFT_POLICY) \
 	    -r tests/kyverno/openshift-restricted-v2-cases/restricted-should-pass.yaml --remove-color; \
 	  echo "PASS (accepted): restricted-should-pass.yaml"
+
+e2e-openshift-selftest: $(HELM) ## Render every OpenShift values scenario with the e2e harness arguments
+	@set -euo pipefail; \
+	  tmp_dir=$$(mktemp -d); \
+	  trap 'rm -rf "$$tmp_dir"' EXIT; \
+	  printf '%s\n' '-----BEGIN CERTIFICATE-----' 'dummy-e2e-ca' '-----END CERTIFICATE-----' > "$$tmp_dir/ca.crt"; \
+	  for values_file in tests/values/openshift-*.yaml; do \
+	    echo "e2e-openshift-selftest $$values_file"; \
+	    printed=$$(OCP_APPS_DOMAIN=kasm-e2e.apps.example.test E2E_TLS_CERT_FILE="$$tmp_dir/ca.crt" \
+	      ./scripts/e2e-openshift.sh --print-helm-args "$$values_file"); \
+	    echo "  $$printed"; \
+	    eval "set -- $$printed"; \
+	    $(HELM) template kasm-e2e charts/kasm-helm -n kasm-e2e "$$@" >/dev/null; \
+	  done
 
 unittest: tools chart-deps ## Run helm-unittest test suites for each chart in CHARTS
 	@set -euo pipefail; \

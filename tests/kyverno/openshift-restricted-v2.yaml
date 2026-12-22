@@ -124,6 +124,31 @@ spec:
                     operator: Equals
                     value: true
 
+    - name: forbid-unsafe-sysctls
+      match:
+        any:
+          - resources:
+              kinds:
+                - Pod
+      validate:
+        message: Pod sysctls must be in the Kubernetes Pod Security Standards safe set.
+        deny:
+          conditions:
+            any:
+              - key: "{{ request.object.spec.securityContext.sysctls[].name || `[]` }}"
+                operator: AnyNotIn
+                value:
+                  - kernel.shm_rmid_forced
+                  - net.ipv4.ip_local_port_range
+                  - net.ipv4.ip_unprivileged_port_start
+                  - net.ipv4.tcp_syncookies
+                  - net.ipv4.ping_group_range
+                  - net.ipv4.ip_local_reserved_ports
+                  - net.ipv4.tcp_keepalive_time
+                  - net.ipv4.tcp_fin_timeout
+                  - net.ipv4.tcp_keepalive_intvl
+                  - net.ipv4.tcp_keepalive_probes
+
     - name: require-container-restricted-fields
       match:
         any:

@@ -506,7 +506,7 @@ run_scenario() {
   else record "Route admitted" FAIL "${route_name:-route not found}"; fi
   route_host=$(oc get route "$route_name" -n "$namespace" -o jsonpath='{.spec.host}' 2>/dev/null || true)
   http_code=$(curl --silent --show-error --insecure --output "$scenario_dir/login.html" --write-out '%{http_code}' "https://${route_host}/" 2>"$scenario_dir/curl.err" || true)
-  if [[ "$http_code" == 200 ]] && grep -qi kasm "$scenario_dir/login.html"; then record "$termination Route HTTPS login page returns 200" PASS
+  if [[ "$http_code" == 200 ]] && grep -q "api/basemanifest" "$scenario_dir/login.html"; then record "$termination Route HTTPS login page returns 200" PASS
   else record "$termination Route HTTPS login page returns 200" FAIL "HTTP ${http_code:-none}"; fi
   resolver=$(oc get configmap -n "$namespace" -l "app.kubernetes.io/instance=${release},app.kubernetes.io/component=proxy-settings" \
     -o jsonpath='{.items[0].data.resolver\.conf}' | sed -n 's/^resolver \([^ ]*\).*/\1/p')

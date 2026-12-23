@@ -240,7 +240,7 @@ route:
   tls:
     # -- TLS termination mode. Edge requires route.backendProtocol=http; reencrypt and passthrough require https.
     termination: edge
-    # -- CA certificate in PEM format used by a reencrypt Route to verify the backend.
+    # -- CA certificate in PEM format used by a reencrypt Route to verify the backend. The backend serving certificate it signs must be valid for the proxy Service DNS name (`<service>.<namespace>.svc`); alternatively enable `serviceCa.enabled` and leave this empty.
     destinationCACertificate: ""
     # -- Reference an existing kubernetes.io/tls Secret in this namespace instead of putting the certificate and key inline. certificate.secretName is a natural choice, including when cert-manager fills that Secret.
     externalCertificate:

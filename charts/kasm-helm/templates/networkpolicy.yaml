@@ -1,6 +1,16 @@
 {{- if .Values.networkPolicy.enabled }}
 {{- $constants := include "kasm.constants" . | fromYaml -}}
 {{- $releaseSelector := dict "app.kubernetes.io/instance" .Release.Name -}}
+{{- $apiComponent := include "kasm.common.componentLabel" "api" -}}
+{{- $proxyComponent := include "kasm.common.componentLabel" "proxy" -}}
+{{- $connectionProxyComponent := include "kasm.common.componentLabel" "connectionProxy" -}}
+{{- $otelGatewayComponent := include "kasm.common.componentLabel" "otelGateway" -}}
+{{- $clickhouseComponent := include "kasm.common.componentLabel" "clickhouse" -}}
+{{- $dbComponent := include "kasm.common.componentLabel" "db" -}}
+{{- $dbClientComponents := list -}}
+{{- range $component := list "api" "apiWorker" "db-init" "dbBackup" "db-upgrade" "pre-upgrade-backup" -}}
+  {{- $dbClientComponents = append $dbClientComponents (include "kasm.common.componentLabel" $component) -}}
+{{- end -}}
 {{- $ingressNs := .Values.networkPolicy.ingressNamespaceSelector -}}
 {{- if empty $ingressNs -}}
   {{- if .Values.isOpenshift -}}
@@ -83,7 +93,7 @@ spec:
         - podSelector:
             matchLabels:
               app.kubernetes.io/instance: {{ .Release.Name }}
-              app.kubernetes.io/component: api
+              app.kubernetes.io/component: {{ $apiComponent }}
       ports:
         - protocol: TCP
           port: {{ $constants.api.port }}
@@ -91,7 +101,7 @@ spec:
         - podSelector:
             matchLabels:
               app.kubernetes.io/instance: {{ .Release.Name }}
-              app.kubernetes.io/component: proxy
+              app.kubernetes.io/component: {{ $proxyComponent }}
       ports:
         - protocol: TCP
           port: {{ $constants.proxy.http }}
@@ -101,7 +111,7 @@ spec:
         - podSelector:
             matchLabels:
               app.kubernetes.io/instance: {{ .Release.Name }}
-              app.kubernetes.io/component: connection-proxy
+              app.kubernetes.io/component: {{ $connectionProxyComponent }}
       ports:
         - protocol: TCP
           port: {{ $constants.connectionProxy.nginxPort }}
@@ -110,7 +120,7 @@ spec:
         - podSelector:
             matchLabels:
               app.kubernetes.io/instance: {{ .Release.Name }}
-              app.kubernetes.io/component: otel-gateway
+              app.kubernetes.io/component: {{ $otelGatewayComponent }}
       ports:
         - protocol: TCP
           port: {{ $constants.otel.otlpGrpc }}
@@ -121,7 +131,7 @@ spec:
         - podSelector:
             matchLabels:
               app.kubernetes.io/instance: {{ .Release.Name }}
-              app.kubernetes.io/component: clickhouse
+              app.kubernetes.io/component: {{ $clickhouseComponent }}
       ports:
         - protocol: TCP
           port: {{ $constants.clickhouse.http }}
@@ -143,7 +153,7 @@ spec:
   podSelector:
     matchLabels:
       app.kubernetes.io/instance: {{ .Release.Name }}
-      app.kubernetes.io/component: api
+      app.kubernetes.io/component: {{ $apiComponent }}
   policyTypes:
     - Ingress
   ingress:
@@ -151,7 +161,7 @@ spec:
         - podSelector:
             matchLabels:
               app.kubernetes.io/instance: {{ .Release.Name }}
-              app.kubernetes.io/component: proxy
+              app.kubernetes.io/component: {{ $proxyComponent }}
       ports:
         - protocol: TCP
           port: {{ $constants.api.port }}
@@ -165,7 +175,7 @@ spec:
   podSelector:
     matchLabels:
       app.kubernetes.io/instance: {{ .Release.Name }}
-      app.kubernetes.io/component: proxy
+      app.kubernetes.io/component: {{ $proxyComponent }}
   policyTypes:
     - Ingress
   ingress:
@@ -181,7 +191,7 @@ spec:
         - podSelector:
             matchLabels:
               app.kubernetes.io/instance: {{ .Release.Name }}
-              app.kubernetes.io/component: connection-proxy
+              app.kubernetes.io/component: {{ $connectionProxyComponent }}
       ports:
         - protocol: TCP
           port: {{ $constants.proxy.http }}
@@ -202,7 +212,7 @@ spec:
   podSelector:
     matchLabels:
       app.kubernetes.io/instance: {{ .Release.Name }}
-      app.kubernetes.io/component: connection-proxy
+      app.kubernetes.io/component: {{ $connectionProxyComponent }}
   policyTypes:
     - Ingress
   ingress:
@@ -210,7 +220,7 @@ spec:
         - podSelector:
             matchLabels:
               app.kubernetes.io/instance: {{ .Release.Name }}
-              app.kubernetes.io/component: proxy
+              app.kubernetes.io/component: {{ $proxyComponent }}
       ports:
         - protocol: TCP
           port: {{ $constants.connectionProxy.nginxPort }}
@@ -232,7 +242,7 @@ spec:
   podSelector:
     matchLabels:
       app.kubernetes.io/instance: {{ .Release.Name }}
-      app.kubernetes.io/component: db
+      app.kubernetes.io/component: {{ $dbComponent }}
   policyTypes:
     - Ingress
   ingress:
@@ -243,7 +253,7 @@ spec:
             matchExpressions:
               - key: app.kubernetes.io/component
                 operator: In
-                values: [api, apiWorker, db-init, dbBackup, db-upgrade, pre-upgrade-backup]
+                values: {{ toJson $dbClientComponents }}
       ports:
         - protocol: TCP
           port: {{ $constants.db.port }}
@@ -260,14 +270,14 @@ spec:
     matchExpressions:
       - key: app.kubernetes.io/component
         operator: In
-        values: [api, apiWorker, db-init, dbBackup, db-upgrade, pre-upgrade-backup]
+        values: {{ toJson $dbClientComponents }}
   policyTypes: [Egress]
   egress:
     - to:
         - podSelector:
             matchLabels:
               app.kubernetes.io/instance: {{ .Release.Name }}
-              app.kubernetes.io/component: db
+              app.kubernetes.io/component: {{ $dbComponent }}
       ports:
         - protocol: TCP
           port: {{ $constants.db.port }}
@@ -287,7 +297,7 @@ spec:
     matchExpressions:
       - key: app.kubernetes.io/component
         operator: In
-        values: [api, apiWorker, db-init, dbBackup, db-upgrade, pre-upgrade-backup]
+        values: {{ toJson $dbClientComponents }}
   policyTypes:
     - Egress
   egress:
@@ -308,7 +318,7 @@ spec:
   podSelector:
     matchLabels:
       app.kubernetes.io/instance: {{ .Release.Name }}
-      app.kubernetes.io/component: otel-gateway
+      app.kubernetes.io/component: {{ $otelGatewayComponent }}
   policyTypes:
     - Ingress
   ingress:
@@ -332,7 +342,7 @@ spec:
   podSelector:
     matchLabels:
       app.kubernetes.io/instance: {{ .Release.Name }}
-      app.kubernetes.io/component: clickhouse
+      app.kubernetes.io/component: {{ $clickhouseComponent }}
   policyTypes:
     - Ingress
   ingress:

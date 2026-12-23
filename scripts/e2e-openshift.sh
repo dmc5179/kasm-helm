@@ -52,6 +52,27 @@ EOF
 
 value() { yq eval -r "$1" "$2"; }
 
+certificate_sans() {
+  local public_address=$1 values_file zone zone_names zone_slug service_name
+  shift
+  {
+    printf 'DNS:%s\n' "$public_address"
+    for values_file in "$@"; do
+      zone_names=$(yq eval -r '.kasmZones[]?.name' "$values_file")
+      [[ -n "$zone_names" ]] || zone_names=default
+      while IFS= read -r zone; do
+        zone_slug=$(printf '%s' "$zone" | sed -E 's/[^a-zA-Z0-9]+/-/g' | tr '[:upper:]' '[:lower:]')
+        service_name=$(printf '%.63s' "${release}-proxy-${zone_slug}")
+        service_name=${service_name%-}
+        printf 'DNS:%s\n' "$service_name"
+        printf 'DNS:%s.%s\n' "$service_name" "$namespace"
+        printf 'DNS:%s.%s.svc\n' "$service_name" "$namespace"
+        printf 'DNS:%s.%s.svc.cluster.local\n' "$service_name" "$namespace"
+      done <<<"$zone_names"
+    done
+  } | sort -u | paste -sd, -
+}
+
 build_helm_args() {
   local values_file=$1 public_address=$2 cert_file=$3 resolver_override=${4:-}
   local route_set cert_manager destination_ca trusted inject cert_count
@@ -88,6 +109,11 @@ case ${1:-} in
     build_helm_args "$2" "${OCP_APPS_DOMAIN:-kasm-e2e.apps.example.test}" \
       "${E2E_TLS_CERT_FILE:-/tmp/kasm-e2e-dummy-ca.pem}"
     printf '%q ' "${helm_args[@]}"; printf '\n'; exit 0 ;;
+  --print-certificate-sans)
+    [[ $# -ge 3 ]] || { printf 'Usage: %s --print-certificate-sans <public-address> <values-file>...\n' "$0" >&2; exit 2; }
+    command -v yq >/dev/null || { printf 'Required command not found: yq\n' >&2; exit 2; }
+    certificate_sans "$2" "${@:3}"
+    exit 0 ;;
   --preflight|'') ;;
   *) usage >&2; exit 2 ;;
 esac
@@ -202,7 +228,8 @@ public_addr="kasm-e2e.${apps_domain}"
 dns_ip=$(oc get svc dns-default -n openshift-dns -o jsonpath='{.spec.clusterIP}')
 tls_key="$artifacts/tls.key"; tls_cert="$artifacts/tls.crt"
 openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/CN=${public_addr}" \
-  -addext "subjectAltName=DNS:${public_addr}" -keyout "$tls_key" -out "$tls_cert" >"$artifacts/openssl.log" 2>&1
+  -addext "subjectAltName=$(certificate_sans "$public_addr" "${scenarios[@]}")" \
+  -keyout "$tls_key" -out "$tls_cert" >"$artifacts/openssl.log" 2>&1
 
 record() {
   local name=$1 result=$2 detail=${3:-}

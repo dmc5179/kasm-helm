@@ -64,7 +64,7 @@ tests:
           value: RELEASE-NAME-external-db-egress
         equal:
           path: spec.podSelector.matchExpressions[0].values
-          value: [api, apiWorker, db-init, dbBackup, db-upgrade, pre-upgrade-backup]
+          value: [api, api-worker, db-init, db-backup, db-upgrade, pre-upgrade-backup]
 
   - it: rejects standalone database mode without db egress peers
     set:
@@ -84,13 +84,13 @@ tests:
           value: RELEASE-NAME-db-ingress
         equal:
           path: spec.ingress[0].from[0].podSelector.matchExpressions[0].values
-          value: [api, apiWorker, db-init, dbBackup, db-upgrade, pre-upgrade-backup]
+          value: [api, api-worker, db-init, db-backup, db-upgrade, pre-upgrade-backup]
       - documentSelector:
           path: metadata.name
           value: RELEASE-NAME-db-egress
         equal:
           path: spec.podSelector.matchExpressions[0].values
-          value: [api, apiWorker, db-init, dbBackup, db-upgrade, pre-upgrade-backup]
+          value: [api, api-worker, db-init, db-backup, db-upgrade, pre-upgrade-backup]
 
   - it: renders explicit public peers for externally exposed services
     set:

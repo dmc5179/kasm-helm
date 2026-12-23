@@ -76,7 +76,7 @@ The OpenShift 4.22 web console can also install OCI-based Helm charts. No SCC gr
 `route.tls.termination` supports these modes:
 
 - `edge` is the default. TLS terminates at the router and `route.backendProtocol` remains `http`.
-- `reencrypt` sends HTTPS to the proxy. Set `route.backendProtocol: https` and either provide `route.tls.destinationCACertificate` or enable `serviceCa.enabled`. With service-ca, omit the destination CA because the router trusts that infrastructure-generated CA.
+- `reencrypt` sends HTTPS to the proxy. Set `route.backendProtocol: https` and either provide `route.tls.destinationCACertificate` or enable `serviceCa.enabled`. When providing a destination CA, the proxy's serving certificate must include the proxy Service DNS name (`<service>.<namespace>.svc`) because the router verifies that backend hostname. With service-ca, omit the destination CA because the router trusts that infrastructure-generated CA and the generated certificate has the required Service identity.
 - `passthrough` sends TLS through to the proxy and requires `route.backendProtocol: https`.
 
 `route.timeout` defaults to `1h` for long-lived Kasm sessions. Any external load balancer in front of the OpenShift router must have a higher timeout. Set `route.hsts` to the required HSTS header value for edge or reencrypt Routes; HSTS is not valid with passthrough.
@@ -4118,7 +4118,7 @@ string
 </pre>
 </div>
 			</td>
-			<td>CA certificate in PEM format used by a reencrypt Route to verify the backend.</td>
+			<td>CA certificate in PEM format used by a reencrypt Route to verify the backend. The backend serving certificate it signs must be valid for the proxy Service DNS name (`<service>.<namespace>.svc`); alternatively enable `serviceCa.enabled` and leave this empty.</td>
 		</tr>
 		<tr>
 			<td id="route--tls--externalCertificate"><a href="./values.yaml#L246">route.tls.externalCertificate</a></td>

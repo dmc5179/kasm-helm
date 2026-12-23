@@ -82,7 +82,7 @@ Please see our [official documentation site](https://docs.kasm.com) for more inf
 
 ## OpenShift
 
-The OpenShift target is OpenShift Container Platform 4.22 (Kubernetes 1.35). Runtime validation on a live OpenShift cluster is pending.
+The OpenShift target is OpenShift Container Platform 4.22 (Kubernetes 1.35). The `openshift-full`, `openshift-trust` and `openshift-networkpolicy` scenarios in `tests/values/` passed `make e2e-openshift` on OpenShift 4.22.18 with FIPS enabled: every pod was admitted under the default `restricted-v2` SCC (including PostgreSQL with an arbitrary UID), edge and reencrypt Routes served the login page, and the NetworkPolicy set blocked non-client pods from the database.
 
 ### Install
 

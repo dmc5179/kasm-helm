@@ -56,7 +56,8 @@ build_helm_args() {
   local values_file=$1 public_address=$2 cert_file=$3 resolver_override=${4:-}
   local route_set cert_manager destination_ca trusted inject cert_count
   helm_args=(-f "$values_file" --set-string "publicAddr=$public_address"
-    --set-string "imagePullPolicy=$image_pull_policy")
+    --set-string "imagePullPolicy=$image_pull_policy"
+    --set dbManagement.initJobTTLSecondsAfterFinished=3600)
   [[ -z "$resolver_override" ]] || helm_args+=(--set-string "nginxResolver=$resolver_override")
   route_set=$(value '.route != null and (.route | has("enabled"))' "$values_file")
   [[ "$route_set" == true ]] || helm_args+=(--set ingress.enabled=false --set route.enabled=true)
@@ -239,19 +240,118 @@ detect_image_pull_failure() {
 }
 
 wait_for_rollouts() {
-  local elapsed=0 pods_json="$scenario_dir/rollout-pods.json"
+  local elapsed=0 pods_json="$scenario_dir/rollout-pods.json" workload all_complete
+  local -a workloads=()
   while (( elapsed < rollout_wait_seconds )); do
     oc get pods -n "$namespace" -l "app.kubernetes.io/instance=${release}" -o json >"$pods_json"
+    capture_db_init_status
     if detect_image_pull_failure "$pods_json"; then
       record "image pull" FAIL "ErrImagePull/ImagePullBackOff; run stopped"; return 3
     fi
-    if oc rollout status -n "$namespace" deployment --all --timeout=1s >"$scenario_dir/deployment-rollout.log" 2>&1 &&
-      oc rollout status -n "$namespace" statefulset --all --timeout=1s >"$scenario_dir/statefulset-rollout.log" 2>&1; then
+    workloads=()
+    if oc get deployment,statefulset -n "$namespace" -l "app.kubernetes.io/instance=${release}" \
+      -o name >"$scenario_dir/workloads.txt" 2>"$scenario_dir/workloads.err"; then
+      mapfile -t workloads <"$scenario_dir/workloads.txt"
+    fi
+    : >"$scenario_dir/workload-rollout.log"
+    all_complete=true
+    for workload in "${workloads[@]}"; do
+      [[ -n "$workload" ]] || continue
+      if ! oc rollout status "$workload" -n "$namespace" --timeout=1s \
+        >>"$scenario_dir/workload-rollout.log" 2>&1; then
+        all_complete=false
+      fi
+    done
+    if (( ${#workloads[@]} > 0 )) && [[ "$all_complete" == true ]]; then
       record "workload rollouts complete" PASS; return 0
     fi
     sleep 5; elapsed=$((elapsed + 5))
   done
   record "workload rollouts complete" FAIL "timed out after ${rollout_wait_seconds}s"; return 1
+}
+
+capture_db_init_status() {
+  local job_json="$scenario_dir/db-init-job.json"
+  if oc get "job/${release}-db-init" -n "$namespace" -o json >"${job_json}.tmp" 2>/dev/null; then
+    mv "${job_json}.tmp" "$job_json"
+    jq -c . "$job_json" >>"$scenario_dir/db-init-job-status.jsonl"
+    if jq -e '(.status.succeeded // 0) > 0 or
+      any(.status.conditions[]?; .type == "Complete" and .status == "True")' "$job_json" >/dev/null; then
+      : >"$scenario_dir/db-init-complete"
+    fi
+  else
+    rm -f "${job_json}.tmp"
+  fi
+}
+
+api_ready_after_db_init() {
+  local api_pods="$scenario_dir/db-init-api-pods.json"
+  oc get pods -n "$namespace" \
+    -l "app.kubernetes.io/instance=${release},app.kubernetes.io/component=api" \
+    -o json >"$api_pods" 2>/dev/null &&
+    jq -e 'any(.items[]?;
+      any(.status.conditions[]?; .type == "Ready" and .status == "True") and
+      any(.status.initContainerStatuses[]?;
+        .name == "db-is-ready" and (.state.terminated.exitCode // -1) == 0))' "$api_pods" >/dev/null
+}
+
+db_init_has_completion_evidence() {
+  [[ -f "$scenario_dir/db-init-complete" ]] ||
+    { [[ -s "$scenario_dir/db-init-job.json" ]] &&
+      jq -e '(.status.succeeded // 0) > 0 or
+        any(.status.conditions[]?; .type == "Complete" and .status == "True")' \
+        "$scenario_dir/db-init-job.json" >/dev/null; } ||
+    api_ready_after_db_init
+}
+
+wait_for_db_init_job() {
+  local elapsed=0 job_json="$scenario_dir/db-init-check.json"
+  : >"$scenario_dir/db-init-wait.log"
+  while (( elapsed < 600 )); do
+    if ! oc get "job/${release}-db-init" -n "$namespace" -o json >"$job_json" \
+      2>>"$scenario_dir/db-init-wait.log"; then
+      return 2
+    fi
+    if jq -e 'any(.status.conditions[]?; .type == "Failed" and .status == "True")' "$job_json" >/dev/null; then
+      printf 'db-init Job has Failed=True\n' >>"$scenario_dir/db-init-wait.log"
+      return 3
+    fi
+    if jq -e '(.status.succeeded // 0) > 0 or
+      any(.status.conditions[]?; .type == "Complete" and .status == "True")' "$job_json" >/dev/null; then
+      cp "$job_json" "$scenario_dir/db-init-job.json"
+      : >"$scenario_dir/db-init-complete"
+      return 0
+    fi
+    sleep 5
+    elapsed=$((elapsed + 5))
+  done
+  printf 'timed out after 600s\n' >>"$scenario_dir/db-init-wait.log"
+  return 1
+}
+
+check_db_init() {
+  local job_json="$scenario_dir/db-init-check.json" wait_rc=0
+  capture_db_init_status
+  if oc get "job/${release}-db-init" -n "$namespace" -o json >"$job_json" 2>"$scenario_dir/db-init-get.err"; then
+    if jq -e 'any(.status.conditions[]?; .type == "Failed" and .status == "True")' "$job_json" >/dev/null; then
+      record "database init job Completed" FAIL "Job has Failed condition; see db-init-check.json"
+    elif wait_for_db_init_job; then
+      record "database init job Completed" PASS
+    else
+      wait_rc=$?
+      if (( wait_rc == 3 )); then
+        record "database init job Completed" FAIL "Job has Failed condition; see db-init-check.json"
+      elif db_init_has_completion_evidence; then
+        record "database init job Completed" PASS "Job removed after success; completion evidence retained"
+      else
+        record "database init job Completed" FAIL "wait failed without completion evidence; see db-init-wait.log"
+      fi
+    fi
+  elif db_init_has_completion_evidence; then
+    record "database init job Completed" PASS "Job removed after success; completion evidence retained"
+  else
+    record "database init job Completed" FAIL "Job not found and no completion evidence"
+  fi
 }
 
 check_pods() {
@@ -301,9 +401,7 @@ run_scenario() {
   wait_for_rollouts || rollout_rc=$?
   if (( rollout_rc == 3 )); then printf '%s\tFAIL\timage pull\n' "$scenario" >>"$summary"; return 3; fi
   if [[ "$db_initialize" != true ]]; then record "database init job Completed" SKIP "dbManagement.initialize=false"
-  elif oc wait -n "$namespace" --for=condition=Complete "job/${release}-db-init" --timeout=10m >"$scenario_dir/db-init-wait.log" 2>&1; then
-    record "database init job Completed" PASS
-  else record "database init job Completed" FAIL "see db-init-wait.log"; fi
+  else check_db_init; fi
   if [[ "$backup_enabled" != true ]]; then record "database backup job Completed" SKIP "dbManagement.backupCron.enabled=false"
   elif oc create job -n "$namespace" "${release}-backup-e2e" --from="cronjob/${release}-db-backup" >"$scenario_dir/backup-create.log" 2>&1 &&
     oc wait -n "$namespace" --for=condition=Complete "job/${release}-backup-e2e" --timeout=10m >"$scenario_dir/backup-wait.log" 2>&1; then

@@ -17,6 +17,7 @@ project_created=0
 scenario_dir=""
 scenario_tls_secret=""
 image_pull_rate_limited=0
+tls_secret_updated=0
 
 default_scenarios="tests/values/openshift-full.yaml tests/values/openshift-trust.yaml tests/values/openshift-networkpolicy.yaml"
 read -r -a scenarios <<<"${E2E_OPENSHIFT_SCENARIOS:-$default_scenarios}"
@@ -226,16 +227,69 @@ fi
 [[ -n "$apps_domain" ]] || { printf 'Could not determine the OpenShift apps domain.\n' >&2; exit 2; }
 public_addr="kasm-e2e.${apps_domain}"
 dns_ip=$(oc get svc dns-default -n openshift-dns -o jsonpath='{.spec.clusterIP}')
-tls_key="$artifacts/tls.key"; tls_cert="$artifacts/tls.crt"
-openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/CN=${public_addr}" \
-  -addext "subjectAltName=$(certificate_sans "$public_addr" "${scenarios[@]}")" \
-  -keyout "$tls_key" -out "$tls_cert" >"$artifacts/openssl.log" 2>&1
 
 record() {
   local name=$1 result=$2 detail=${3:-}
   printf '%s\t%s\t%s\n' "$name" "$result" "$detail" >>"$scenario_dir/checks.tsv"
   printf '[%s] %s: %s%s\n' "$(basename "$scenario_dir")" "$result" "$name" "${detail:+ ($detail)}"
   [[ "$result" != FAIL ]] || failures=$((failures + 1))
+}
+
+certificate_is_reusable() {
+  local cert_file=$1 san
+  openssl x509 -in "$cert_file" -noout -checkend 86400 >/dev/null 2>&1 || return 1
+  while IFS= read -r san; do
+    openssl x509 -in "$cert_file" -noout -checkhost "$san" >/dev/null 2>&1 || return 1
+  done < <(certificate_sans "$public_addr" "${scenarios[@]}" | tr ',' '\n' | sed 's/^DNS://')
+}
+
+prepare_tls_certificate() {
+  local secret_name=$1
+  tls_cert="$scenario_dir/tls.crt"
+  tls_key="$scenario_dir/tls.key"
+  tls_secret_updated=0
+
+  if oc get secret "$secret_name" -n "$namespace" >/dev/null 2>&1 &&
+    oc get secret "$secret_name" -n "$namespace" -o jsonpath='{.data.tls\.crt}' |
+      base64 -d >"$tls_cert" && certificate_is_reusable "$tls_cert"; then
+    printf 'Reusing certificate from secret/%s; required SANs are present and it is valid for more than 24 hours.\n' \
+      "$secret_name"
+    return
+  fi
+
+  openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/CN=${public_addr}" \
+    -addext "subjectAltName=$(certificate_sans "$public_addr" "${scenarios[@]}")" \
+    -keyout "$tls_key" -out "$tls_cert" >"$scenario_dir/openssl.log" 2>&1
+  oc create secret tls "$secret_name" --cert="$tls_cert" --key="$tls_key" -n "$namespace" \
+    --dry-run=client -o yaml | oc apply -f - >"$scenario_dir/tls-secret.log"
+  tls_secret_updated=1
+}
+
+restart_tls_secret_mounts() {
+  local secret_name=$1 workload failed=0
+  local -a workloads=()
+  oc get deploy,sts -n "$namespace" -l "app.kubernetes.io/instance=${release}" \
+    -o json >"$scenario_dir/tls-secret-workloads.json"
+  mapfile -t workloads < <(jq -r --arg secret "$secret_name" '.items[]
+    | select(any(.spec.template.spec.volumes[]?; .secret.secretName == $secret))
+    | ((.kind | ascii_downcase) + "/" + .metadata.name)' "$scenario_dir/tls-secret-workloads.json")
+  if (( ${#workloads[@]} == 0 )); then
+    record "proxy restarted to load new TLS secret" FAIL "no Deployment or StatefulSet mounts secret/$secret_name"
+    return
+  fi
+  : >"$scenario_dir/tls-secret-rollout.log"
+  for workload in "${workloads[@]}"; do
+    if ! oc rollout restart "$workload" -n "$namespace" >>"$scenario_dir/tls-secret-rollout.log" 2>&1 ||
+      ! oc rollout status "$workload" -n "$namespace" --timeout="${rollout_wait_seconds}s" \
+        >>"$scenario_dir/tls-secret-rollout.log" 2>&1; then
+      failed=1
+    fi
+  done
+  if (( failed == 0 )); then
+    record "proxy restarted to load new TLS secret" PASS "${workloads[*]}"
+  else
+    record "proxy restarted to load new TLS secret" FAIL "see tls-secret-rollout.log"
+  fi
 }
 
 dump_scenario_diagnostics() {
@@ -407,12 +461,15 @@ run_scenario() {
   local service_ca_errors service_name secret_name
   scenario=$(basename "$values_file" .yaml); scenario_dir="$artifacts/$scenario"; mkdir -p "$scenario_dir"
   printf 'CHECK\tRESULT\tDETAIL\n' >"$scenario_dir/checks.tsv"; start_failures=$failures
+  tls_cert="$scenario_dir/tls.crt"
   build_helm_args "$values_file" "$public_addr" "$tls_cert"
-  printf 'helm arguments: '; printf '%q ' "${helm_args[@]}"; printf '\n'
   if [[ -n "$scenario_tls_secret" ]]; then
-    oc create secret tls "$scenario_tls_secret" --cert="$tls_cert" --key="$tls_key" -n "$namespace" \
-      --dry-run=client -o yaml | oc apply -f - >"$scenario_dir/tls-secret.log"
+    prepare_tls_certificate "$scenario_tls_secret"
+    build_helm_args "$values_file" "$public_addr" "$tls_cert"
+  else
+    tls_secret_updated=0
   fi
+  printf 'helm arguments: '; printf '%q ' "${helm_args[@]}"; printf '\n'
   db_initialize=$(value '.dbManagement.initialize // true' "$values_file")
   backup_enabled=$(value '.dbManagement.backupCron.enabled // false' "$values_file")
   trusted=$(value '.trustedCaBundle.enabled // false' "$values_file")
@@ -424,6 +481,13 @@ run_scenario() {
   else
     record "Helm install" FAIL "see helm.log"; dump_scenario_diagnostics
     printf '%s\tFAIL\t%s\n' "$scenario" "$((failures - start_failures))" >>"$summary"; return
+  fi
+  if [[ -z "$scenario_tls_secret" ]]; then
+    record "proxy restarted to load new TLS secret" SKIP "certificate Secret is managed externally"
+  elif (( tls_secret_updated == 1 )); then
+    restart_tls_secret_mounts "$scenario_tls_secret"
+  else
+    record "proxy restarted to load new TLS secret" SKIP "existing certificate reused"
   fi
   wait_for_rollouts || rollout_rc=$?
   if (( rollout_rc == 3 )); then printf '%s\tFAIL\timage pull\n' "$scenario" >>"$summary"; return 3; fi

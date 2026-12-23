@@ -85,7 +85,7 @@ When `publicAddr` is under the cluster apps domain, serving the router's default
 
 ### DNS and trust
 
-At install or upgrade time, an empty `nginxResolver` is auto-detected from the `openshift-dns/dns-default` Service. `helm template` and GitOps rendering cannot perform that cluster lookup, so set it explicitly:
+At install or upgrade time with `isOpenshift: true`, an empty `nginxResolver` is auto-detected only from the `openshift-dns/dns-default` Service; the chart does not query `kube-system/kube-dns`. The Helm identity therefore needs `get` access only to `services/dns-default` in `openshift-dns`. `helm template` and GitOps rendering cannot perform that cluster lookup, so set it explicitly:
 
 ```bash
 oc get svc dns-default -n openshift-dns -o jsonpath='{.spec.clusterIP}'
@@ -116,7 +116,7 @@ By default, `serviceAccount.create` is `true` and `serviceAccount.automountServi
 - `make kyverno-openshift-cases` checks the restricted-v2 positive and negative fixtures.
 - `make e2e-openshift-selftest` renders every OpenShift scenario through the real-cluster harness arguments.
 - `make e2e-arbitrary-uid` runs the arbitrary-UID simulation on kind.
-- `make e2e-openshift E2E_NAMESPACE=kasm-e2e` runs against the real cluster selected by `KUBECONFIG`; optional variables include `E2E_RELEASE`, `OCP_APPS_DOMAIN`, `OCP_ARTIFACT_DIR`, `E2E_WS_HOLD_SECONDS`, and `KEEP_NAMESPACE`.
+- `E2E_NAMESPACE=kasm-e2e E2E_EXISTING_NAMESPACE=1 E2E_OPENSHIFT_SCENARIOS=tests/values/openshift-full.yaml make e2e-openshift` runs one scenario first, limiting anonymous Docker Hub pulls, against the real cluster selected by `KUBECONFIG`. Run `scripts/e2e-openshift.sh --preflight` first. Optional variables include `E2E_RELEASE`, `E2E_IMAGE_PULL_POLICY` (default `IfNotPresent`), `OCP_APPS_DOMAIN`, `OCP_ARTIFACT_DIR`, `E2E_WS_HOLD_SECONDS`, `KEEP_NAMESPACE`, and `E2E_OPENSHIFT_SCENARIOS`.
 
 ## Migrating to connection-proxy
 
@@ -3430,7 +3430,7 @@ string
 </pre>
 </div>
 			</td>
-			<td>The IP address used by the `resolver` directive in the Kasm nginx configs (proxy and connection-proxy) for dynamic upstream DNS resolution.  Leave empty (the default) to auto-detect the cluster's kube-system/kube-dns Service ClusterIP, or the openshift-dns/dns-default Service ClusterIP on OpenShift, at install/upgrade time. Auto-detection requires a live cluster and read access to those Services; it silently falls back to the historical hardcoded value, 127.0.0.11, when `lookup` returns nothing.  For `helm template` and GitOps renders, set this explicitly because `lookup` cannot query the cluster. On OpenShift, obtain the value with `oc get svc dns-default -n openshift-dns -o jsonpath='{.spec.clusterIP}'`. It can also pin a known CoreDNS/kube-dns ClusterIP, or 127.0.0.11 to restore the previous unconditional default. </td>
+			<td>The IP address used by the `resolver` directive in the Kasm nginx configs (proxy and connection-proxy) for dynamic upstream DNS resolution.  Leave empty (the default) to auto-detect the openshift-dns/dns-default Service ClusterIP when `isOpenshift` is true. On other clusters, kube-system/kube-dns is tried first and dns-default second. Auto-detection requires a live cluster and read access to the applicable Service; it falls back to the historical hardcoded value, 127.0.0.11, when `lookup` finds no Service.  For `helm template` and GitOps renders, set this explicitly because `lookup` cannot query the cluster. On OpenShift, obtain the value with `oc get svc dns-default -n openshift-dns -o jsonpath='{.spec.clusterIP}'`. It can also pin a known CoreDNS/kube-dns ClusterIP, or 127.0.0.11 to restore the previous unconditional default. </td>
 		</tr>
 		<tr>
 			<td id="nodeSelector"><a href="./values.yaml#L1374">nodeSelector</a></td>

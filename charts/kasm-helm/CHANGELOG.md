@@ -129,7 +129,7 @@ See [Migrating to connection-proxy](./README.md#migrating-to-connection-proxy) f
 
 ### Fixed
 
-- nginx resolver auto-detection now checks OpenShift's `openshift-dns/dns-default` Service after `kube-system/kube-dns`, preventing OpenShift installs from silently using the Docker resolver fallback.
+- nginx resolver auto-detection now queries only OpenShift's `openshift-dns/dns-default` Service when `isOpenshift` is true, so namespace-scoped Helm identities do not need access to `kube-system/kube-dns`; non-OpenShift lookup order remains kube-dns then dns-default.
 - A Kasm version upgrade no longer deletes the database it is upgrading. The bundled database's StatefulSet is named per Kasm version, so an upgrade replaces it rather than updating it in place, and `database.storage.retentionPolicy.whenDeleted` defaulted to `Delete` - which took the old volume with the old StatefulSet and left the pre-upgrade dump as the only copy of the data. It now defaults to `Retain`, so the previous version's volume stays in the namespace as a fallback and can be removed by hand once the upgrade is confirmed good.
 
 - An upgrade that would replace the database while `dbManagement.initialize` is still set now fails to render instead of silently initializing an empty database over a live deployment. `dbManagement.initialize` is for a new deployment; upgrading an existing one needs `dbManagement.initialize=false` with `dbManagement.upgrade.enable=true`, which dumps the current database before the switch and restores it after. Previously this combination produced no error, no rollback and no data. The check reads the deployed StatefulSet, so it applies to `helm upgrade` and `--dry-run=server`, and stays quiet during `helm template`.

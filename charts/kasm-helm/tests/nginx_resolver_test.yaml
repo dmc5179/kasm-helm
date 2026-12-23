@@ -61,6 +61,60 @@ tests:
           path: data["resolver.conf"]
           pattern: "resolver 172\\.30\\.0\\.10 valid=10s ipv6=off;"
 
+  - it: does not consult kube-dns on OpenShift
+    template: templates/connection-proxy-configmaps.yaml
+    set:
+      isOpenshift: true
+    values:
+      - ../../../tests/values/components-all.yaml
+    kubernetesProvider:
+      scheme:
+        "v1/Service":
+          gvr:
+            version: v1
+            resource: services
+          namespaced: true
+      objects:
+        - apiVersion: v1
+          kind: Service
+          metadata:
+            name: kube-dns
+            namespace: kube-system
+          spec:
+            clusterIP: 10.96.0.10
+    documentIndex: 0
+    asserts:
+      - matchRegex:
+          path: data["resolver.conf"]
+          pattern: "resolver 127\\.0\\.0\\.11 valid=10s ipv6=off;"
+
+  - it: uses dns-default on OpenShift
+    template: templates/connection-proxy-configmaps.yaml
+    set:
+      isOpenshift: true
+    values:
+      - ../../../tests/values/components-all.yaml
+    kubernetesProvider:
+      scheme:
+        "v1/Service":
+          gvr:
+            version: v1
+            resource: services
+          namespaced: true
+      objects:
+        - apiVersion: v1
+          kind: Service
+          metadata:
+            name: dns-default
+            namespace: openshift-dns
+          spec:
+            clusterIP: 172.30.0.10
+    documentIndex: 0
+    asserts:
+      - matchRegex:
+          path: data["resolver.conf"]
+          pattern: "resolver 172\\.30\\.0\\.10 valid=10s ipv6=off;"
+
   - it: prefers kube-dns when both cluster DNS Services are present
     template: templates/connection-proxy-configmaps.yaml
     values:

@@ -33,19 +33,27 @@
 
   Precedence:
     1. .Values.nginxResolver if explicitly set (always wins)
-    2. else the live cluster's kube-system/kube-dns Service ClusterIP, via `lookup`
-    3. else the live OpenShift cluster's openshift-dns/dns-default Service ClusterIP, via `lookup`
-    4. else the historical hardcoded default, 127.0.0.11
+    2. on OpenShift, the live cluster's openshift-dns/dns-default Service ClusterIP, via `lookup`
+    3. otherwise, the live cluster's kube-system/kube-dns Service ClusterIP, then
+       openshift-dns/dns-default, via `lookup`
+    4. the historical hardcoded default, 127.0.0.11
 
   `lookup` is only available against a real cluster during install/upgrade. It returns nothing under
-  `helm template`/client-side `--dry-run`, when the Service is absent, or when the Helm service account
-  lacks permission to read it.
+  `helm template`/client-side `--dry-run` or when the Service is absent. Other API errors, including
+  Forbidden when the Helm identity cannot read the Service, fail rendering.
 
   Call with the root context: (include "kasm.nginxResolver" .)
 */}}
 {{- define "kasm.nginxResolver" -}}
 {{- if .Values.nginxResolver -}}
 {{ .Values.nginxResolver }}
+{{- else if .Values.isOpenshift -}}
+{{- $openshiftDnsSvc := lookup "v1" "Service" "openshift-dns" "dns-default" -}}
+{{- if and $openshiftDnsSvc $openshiftDnsSvc.spec $openshiftDnsSvc.spec.clusterIP -}}
+{{ $openshiftDnsSvc.spec.clusterIP }}
+{{- else -}}
+127.0.0.11
+{{- end -}}
 {{- else -}}
 {{- $kubeDnsSvc := lookup "v1" "Service" "kube-system" "kube-dns" -}}
 {{- $openshiftDnsSvc := lookup "v1" "Service" "openshift-dns" "dns-default" -}}

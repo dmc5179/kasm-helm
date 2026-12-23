@@ -103,7 +103,8 @@ run_preflight() {
   local tmp_dir cert_file
   local -a rows=()
   tmp_dir=$(mktemp -d)
-  trap 'rm -rf "$tmp_dir"' EXIT
+  # shellcheck disable=SC2064 # expand now: tmp_dir is local and gone when the EXIT trap fires
+  trap "rm -rf '$tmp_dir'" EXIT
   cert_file="$tmp_dir/ca.crt"
   printf '%s\n' '-----BEGIN CERTIFICATE-----' preflight-placeholder '-----END CERTIFICATE-----' >"$cert_file"
   if sa=$(oc whoami 2>"$tmp_dir/whoami.err"); then

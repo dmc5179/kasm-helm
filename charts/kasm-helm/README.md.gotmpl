@@ -128,7 +128,7 @@ The OpenShift 4.22 web console can also install OCI-based Helm charts. No SCC gr
 
 When you rotate the certificate in `certificate.secretName` yourself, restart the proxy (for example, `oc rollout restart deployment/<release>-proxy-default`) because that Secret is not chart-managed.
 
-`route.timeout` defaults to `1h` for long-lived Kasm sessions. Any external load balancer in front of the OpenShift router must have a higher timeout. Set `route.hsts` to the required HSTS header value for edge or reencrypt Routes; HSTS is not valid with passthrough.
+`route.timeout` sets the router server timeout for long-running HTTP requests (default `1h`; the router default is 30s). WebSocket session tunnels use the separate tunnel timeout (cluster default 1h). Any external load balancer in front of the OpenShift router must have a higher timeout. Set `route.hsts` to the required HSTS header value for edge or reencrypt Routes; HSTS is not valid with passthrough.
 
 When `publicAddr` is under the cluster apps domain, serving the router's default wildcard certificate is sufficient. For a separate certificate, set `route.tls.externalCertificate.name` to a `kubernetes.io/tls` Secret, including one maintained by the cert-manager Operator for Red Hat OpenShift. The chart creates a Role and RoleBinding that allow the router to read only that Secret. Set `route.tls.externalCertificate.createRbac: false` if you manage that access yourself.
 

@@ -56,13 +56,16 @@
 {{- end -}}
 {{- else -}}
 {{- $kubeDnsSvc := lookup "v1" "Service" "kube-system" "kube-dns" -}}
-{{- $openshiftDnsSvc := lookup "v1" "Service" "openshift-dns" "dns-default" -}}
 {{- if and $kubeDnsSvc $kubeDnsSvc.spec $kubeDnsSvc.spec.clusterIP -}}
 {{ $kubeDnsSvc.spec.clusterIP }}
-{{- else if and $openshiftDnsSvc $openshiftDnsSvc.spec $openshiftDnsSvc.spec.clusterIP -}}
+{{- else -}}
+{{- /* Only consulted when kube-dns is absent, so RBAC limited to kube-system keeps working. */ -}}
+{{- $openshiftDnsSvc := lookup "v1" "Service" "openshift-dns" "dns-default" -}}
+{{- if and $openshiftDnsSvc $openshiftDnsSvc.spec $openshiftDnsSvc.spec.clusterIP -}}
 {{ $openshiftDnsSvc.spec.clusterIP }}
 {{- else -}}
 127.0.0.11
+{{- end -}}
 {{- end -}}
 {{- end -}}
 {{- end }}
